@@ -10,12 +10,12 @@
       "manifestoSha256": "bd95787bad600efdd3f7b529e40ef47e9f7f2a8fac67531989816276f7cf2da9"
     },
     "nervo": {
-      "versao": "0.4.2",
-      "caminho": "packages/integracao/nervo/0.4.2",
-      "desde": "2026-11-05",
-      "pacote": "vendor/lib-nervo-0.4.2.tgz",
-      "sha256": "7b283eb0079eefc61fcd4119d36fbddac8193816dfa89e5139cb08403a79b214",
-      "manifestoSha256": "14668334f63ca847044b86811ef4f3514ffdc42e1bc602c3845e4aa3d053a540"
+      "versao": "0.4.3",
+      "caminho": "packages/integracao/nervo/0.4.3",
+      "desde": "2026-11-29",
+      "pacote": "vendor/lib-nervo-0.4.3.tgz",
+      "sha256": "1b47e6fefa179a450d55f0a4f98e4970f6e69c04905b4de0527dd2eaaab7ec23",
+      "manifestoSha256": "c8ca8b97ee80a585da4c7f4d723b87283324c2a4513041b599945732cd724ae1"
     },
     "proposta-pdf": {
       "versao": "0.1.0",

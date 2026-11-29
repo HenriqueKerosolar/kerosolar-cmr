@@ -1,5 +1,5 @@
 // Cria as tabelas duráveis do Nervo (caixa de saída e de entrada) no banco do CRM.
-// Usa o SQL OFICIAL da peça @lib/nervo 0.4.2 (nervoPostgresSchemaSql), que é idempotente (IF NOT EXISTS):
+// Usa o SQL OFICIAL da peça @lib/nervo 0.4.3 (nervoPostgresSchemaSql), que é idempotente (IF NOT EXISTS):
 // rodar duas vezes não estraga nada; a tabela nervo_connection que já existe não é alterada.
 //
 // Rodar ANTES de publicar o código que usa as tabelas (regra de convivência):
