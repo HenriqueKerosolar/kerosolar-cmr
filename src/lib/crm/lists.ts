@@ -1,14 +1,10 @@
 import 'server-only'
 import { prisma } from '@/lib/prisma'
+import { normalizarNumero } from './numero'
 
 export type ListKind = 'no_send' | 'no_receive'
 
-/** Normaliza um número: só dígitos, com DDI 55 quando for número BR sem código do país. */
-export function normalizarNumero(raw: string): string {
-  const d = (raw || '').replace(/\D/g, '')
-  if (!d) return ''
-  return d.length <= 11 ? `55${d}` : d
-}
+export { normalizarNumero }
 
 /** O número está na lista (no_send = black / no_receive = block)? */
 export async function numeroNaLista(raw: string, kind: ListKind): Promise<boolean> {

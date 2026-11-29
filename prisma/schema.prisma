@@ -534,6 +534,50 @@ model NervoOutbox {
   @@map("nervo_outbox")
 }
 
+/// Equipe de IA do Mind (pedido K1, 29/11/2026): pedido feito PELA janela deste CRM ao Mind Agent Factory. Só uma execução
+/// registrada aqui pode chamar as ferramentas crm.* (src/lib/agentes). Tempo em milissegundos (BIGINT). KeroSolar é do grupo
+/// do dono: isenta (billing 'house'), o custo só é medido (`costCents`). DDL oficial: scripts/agentes-mind.sql.
+model AgentRun {
+  id             String  @id
+  idempotencyKey String  @unique @map("idempotency_key")
+  runId          String? @unique @map("run_id")
+  team           String
+  objective      String
+  autonomy       Int
+  budgetCents    Int     @map("budget_cents")
+  status         String
+  costCents      Int?    @map("cost_cents")
+  note           String?
+  createdBy      String  @map("created_by")
+  createdAt      BigInt  @map("created_at")
+  updatedAt      BigInt  @map("updated_at")
+
+  @@map("agent_runs")
+}
+
+/// Decisão da supervisão (administrador) sobre uma ação de efeito externo da equipe de IA. A ferramenta só executa com
+/// "approve" para a MESMA operação, alvo e parâmetros (hash), uma vez só (`performedKey`). DDL: scripts/agentes-mind.sql.
+model AgentApproval {
+  approvalId   String  @id @map("approval_id")
+  runId        String  @map("run_id")
+  operation    String
+  target       String
+  paramsHash   String  @map("params_hash")
+  actionHash   String  @map("action_hash")
+  summary      String?
+  decision     String // approve | reject (CHECK no banco)
+  status       String // deciding | decided | failed (CHECK no banco)
+  decidedBy    String  @map("decided_by")
+  decidedAt    BigInt  @map("decided_at")
+  performedKey String? @map("performed_key")
+  performedRef String? @map("performed_ref")
+  performedAt  BigInt? @map("performed_at")
+  error        String?
+
+  @@index([runId, operation, target, paramsHash], map: "agent_approvals_match")
+  @@map("agent_approvals")
+}
+
 /// Caixa de ENTRADA durável do Nervo (createPostgresInbox): o mesmo evento entregue duas vezes executa uma vez.
 model NervoInbox {
   id         String  @id

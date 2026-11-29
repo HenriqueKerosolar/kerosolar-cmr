@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { verifySession } from '@/lib/dal'
 import { revalidatePath } from 'next/cache'
 import { dispatchOutbound, enterStage } from '@/lib/crm/flow'
+import { moverLeadDeEtapa } from '@/lib/crm/mover-etapa'
 
 /**
  * Simula uma mensagem do cliente entrando (inbound) — uso exclusivo do agente
@@ -240,25 +241,8 @@ export async function encerrarConversa(conversationId: string) {
 /** Move o lead para outra etapa (dispara a chamada da nova etapa). */
 export async function moveLeadStage(leadId: string, stageId: string) {
   await verifySession()
-  const lead = await prisma.lead.findUnique({ where: { id: leadId } })
-  if (!lead || lead.stageId === stageId) return
-  const stage = await prisma.stage.findUnique({ where: { id: stageId } })
-  await prisma.lead.update({
-    where: { id: leadId },
-    data: {
-      stageId,
-      status: stage?.isWon ? 'won' : stage?.isLost ? 'lost' : 'open',
-      closedAt: stage?.isWon || stage?.isLost ? new Date() : null,
-    },
-  })
-  await prisma.note.create({ data: { leadId, type: 'stage_change', content: `Movido para "${stage?.name}".` } })
-
-  // 🆕 Venda ganha: a compra para a Meta (CTWA) e o desfecho para o Mind Marketing (qualificado / venda
-  //    ganha / perdida) saem no `enterStage` abaixo — o mesmo caminho da IA e dos fluxos (leadOutcome.ts).
-
-  // ⚡ As mensagens automáticas da etapa nova (com o "tempo de digitação" simulado) saem em SEGUNDO
-  //    PLANO — antes o botão esperava tudo terminar e a tela travava de 4 a 30 s por mensagem.
-  void enterStage(leadId, stageId).catch((e) => console.error('[moveLeadStage] enterStage', e))
+  // o mesmo caminho da equipe de IA (crm.lead.qualify): status, nota e a chamada da etapa nova
+  if ((await moverLeadDeEtapa(leadId, stageId)) !== 'moved') return
   revalidatePath(`/leads/${leadId}`)
   revalidatePath('/leads')
 }

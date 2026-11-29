@@ -19,6 +19,7 @@ const NAV = [
   { href: '/whatsapp-cloud', icon: '📡', label: 'API WhatsApp' },
   { href: '/templates',      icon: '📋', label: 'Templates' },
   { href: '/listas',         icon: '🚫', label: 'Listas' },
+  { href: '/agentes',       icon: '🤖', label: 'Equipe de IA', adminOnly: true },
   { href: '/configuracoes', icon: '⚙️', label: 'Config' },
 ]
 
@@ -52,7 +53,7 @@ export function Sidebar({ name, role }: { name: string; role: string }) {
 
       {/* Nav */}
       <nav className="flex-1 py-4 space-y-1 px-2">
-        {NAV.map((item) => {
+        {NAV.filter((item) => !('adminOnly' in item) || role === 'admin').map((item) => {
           const active = path.startsWith(item.href)
           const badge = item.href === '/inbox' && inboxCount > 0 ? inboxCount : 0
           return (

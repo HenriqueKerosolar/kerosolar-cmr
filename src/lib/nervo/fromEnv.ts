@@ -6,6 +6,8 @@ import { prisma } from '@/lib/prisma'
 import { createCrmNervo, type CrmNervo } from './crmNervo'
 import { loadNervoConfig } from './config'
 import { createPrismaQuery } from './prismaQuery'
+import { ligarEquipeDeIa } from '@/lib/agentes/ligacao'
+import type { AgentWindow } from '@/lib/agentes/janela'
 import { createSocialEngagementHandler } from './socialEngagementHandler'
 import { commentPush, type SocialEngagementRow } from './socialEngagement'
 import { SOCIAL_COMMENT_REPLIED, SOCIAL_MESSAGE_RECEIVED, SOCIAL_MESSAGE_SENT, createSocialCommentRepliedHandler, createSocialMessageReceivedHandler, createSocialMessageSentHandler } from './socialMessages'
@@ -14,7 +16,13 @@ type Log = (level: 'info' | 'warn' | 'error', message: string, meta?: Record<str
 
 const log: Log = (level, message, meta) => console[level === 'info' ? 'log' : level](`[nervo] ${message}`, meta ?? '')
 
-const globalForNervo = globalThis as unknown as { crmNervo?: CrmNervo | null }
+const globalForNervo = globalThis as unknown as { crmNervo?: CrmNervo | null; janelaAgentes?: AgentWindow | null }
+
+/** Janela da equipe de IA do Mind (pedido K1): `undefined` quando o Nervo está desligado. */
+export function getJanelaAgentes(): AgentWindow | undefined {
+  getCrmNervo()
+  return globalForNervo.janelaAgentes ?? undefined
+}
 
 export function getCrmNervo(): CrmNervo | undefined {
   if (globalForNervo.crmNervo !== undefined) return globalForNervo.crmNervo ?? undefined
@@ -30,7 +38,11 @@ export function getCrmNervo(): CrmNervo | undefined {
     return undefined
   }
   try {
-    const nervo = createCrmNervo({ config: result.config, query: createPrismaQuery(prisma), log })
+    const query = createPrismaQuery(prisma)
+    const nervo = createCrmNervo({ config: result.config, query, log })
+    // 🤖 Equipe de IA do Mind (pedido K1, 29/11/2026): as 7 ferramentas crm.* anunciadas ao Mind + avisos agent.* + a janela.
+    //    Registrado ANTES do 1º tick, para o Mind saber das operações desde o anúncio. Tabelas: scripts/migrar-agentes-mind.mjs.
+    globalForNervo.janelaAgentes = ligarEquipeDeIa(nervo, query, log)
     // 💬 Mensagens diretas (Messenger / Instagram Direct) da KeroSolar, vindas do Mind Marketing (14/11/2026):
     // o CRM atende igual ao WhatsApp e devolve a resposta pelo Nervo. Ver dmBridge.ts e socialMessages.ts.
     const clientAccountId = result.config.mindMarketingClientAccountId

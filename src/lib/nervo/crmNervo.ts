@@ -13,7 +13,8 @@
 // leva RESPOSTAS A CLIENTES (`social.message.send`): não pode se perder num reinício do Railway. O envio
 // sai na hora do evento (`sendNow`); o que falhar fica pendente e sai no cron DIÁRIO de segurança
 // (`tick()` — regra do dono: nada de cron em minutos).
-import { createNervoConnection, createPostgresConnectionStore, createPostgresInbox, createPostgresOutbox, isNervoError, redact, type Connection, type ConnectionStatus, type EventHandler, type FetchLike, type InboundRequest, type InboundResponse, type PgQuery } from '@lib/nervo'
+import { createNervoConnection, createPostgresConnectionStore, createPostgresInbox, createPostgresOutbox, isNervoError, redact, type CallHandler, type Connection, type ConnectionStatus, type EventHandler, type FetchLike, type InboundRequest, type InboundResponse, type JsonValue, type PgQuery } from '@lib/nervo'
+import type { MindAgentPort, MindResult } from '@/lib/agentes/janela'
 import type { NervoConfig } from './config'
 
 export const NERVO_PRODUCT_ID = 'kerosolar-crm'
@@ -29,7 +30,7 @@ export interface CrmNervoDeps {
   now?: () => number
   log?: Log
   /** Injetável nos testes. Padrão: `createNervoConnection` de verdade. */
-  connection?: Pick<Connection, 'publish' | 'advance' | 'on' | 'receive'> & Partial<Pick<Connection, 'status' | 'tick'>>
+  connection?: Pick<Connection, 'publish' | 'advance' | 'on' | 'receive'> & Partial<Pick<Connection, 'status' | 'tick' | 'handle' | 'nervo'>>
 }
 
 /** `social.message.send` v1 — contrato combinado com o Mind Marketing (bff/src/nervo/socialMessages.ts de lá). */
@@ -95,6 +96,13 @@ export interface CrmNervo {
   publishLeadStageReached(input: LeadStageReachedInput): Promise<'queued' | 'unpaired' | 'error'>
   /** Registra um handler pra um evento que o Mind entrega (ex.: `social.engagement.captured`). */
   on(type: string, handler: EventHandler): void
+  /**
+   * Registra uma OPERAÇÃO que o Mind chama neste CRM (ex.: as ferramentas `crm.*` da equipe de IA). Com a peça 0.4.3, toda
+   * operação registrada vai no anúncio (`provides.operations`): o Mind só chama o que foi anunciado. Registre antes do 1º tick.
+   */
+  handle(operation: string, handler: CallHandler): void
+  /** Pedidos ao Mind (equipe de IA: pedir, listar, decidir aprovação, cancelar) pela MESMA conexão (destino `mind`). */
+  mind: MindAgentPort
   /** Ponto de entrada do que o Mind entrega — ligue à rota HTTP de inbound deste CRM. */
   receive(req: InboundRequest): Promise<InboundResponse>
   /**
@@ -186,7 +194,32 @@ export function createCrmNervo(deps: CrmNervoDeps): CrmNervo {
     }
   }
 
+  const notConnected: MindResult = { ok: false, error: { code: 'not_connected', message: 'CRM não conectado ao Mind' } }
+  const mind: MindAgentPort = {
+    async invoke(operation, input, callId) {
+      const n = connection.nervo ? await connection.nervo() : undefined
+      if (!n) return notConnected
+      try {
+        const r = await n.calls.invoke('mind', operation, input as JsonValue, { callId })
+        if (r && typeof r === 'object' && !Array.isArray(r) && typeof (r as { ok?: unknown }).ok === 'boolean') return r as unknown as MindResult
+        return { ok: false, error: { code: 'invalid_response', message: 'O Mind respondeu fora do contrato da equipe de IA.' } }
+      } catch (e) {
+        // 403 = a conexão não tem o escopo agents:run (o dono precisa reconectar); 404 = Mind sem a operação; sem conexão = não pareado
+        if (isNervoError(e) && e.code === 'NERVO_FORBIDDEN') return { ok: false, error: { code: 'reconnect_required', message: errorText(e) } }
+        if (isNervoError(e) && (e.code === 'NERVO_UNPAIRED' || e.code === 'NERVO_AUTH')) return notConnected
+        if (isNervoError(e) && e.code === 'NERVO_NOT_FOUND') return { ok: false, error: { code: 'not_supported', message: 'O Mind desta instalação ainda não atende a equipe de IA.' } }
+        if (isNervoError(e) && e.code === 'NERVO_REJECTED' && !e.retryable) return { ok: false, error: { code: 'rejected', message: errorText(e) } }
+        throw e
+      }
+    },
+  }
+
   return {
+    handle: (operation, handler) => {
+      if (!connection.handle) throw new Error('Nervo: esta conexão não aceita operações (peça @lib/nervo 0.4.3+)')
+      connection.handle(operation, handler)
+    },
+    mind,
     publishLeadWon: async (input) => { await publish('lead.won', input, Math.round(input.valueReais * 100)) },
     publishLeadLost: async (input) => { await publish('lead.lost', input, undefined) },
     publishLeadQualified: (input) => publish('lead.qualified', input, undefined),
