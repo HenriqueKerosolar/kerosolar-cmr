@@ -40,13 +40,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   // 📄 "orça esse" na legenda de um PDF = orçamento do FORNECEDOR (ex.: híbrido): NÃO vai ao cliente (tem o custo).
   //    Vira o PDF KeroSolar com a margem e fica só para o operador, até ele escrever "envia orçamento".
+  //    "faz" na legenda (30/11/2026) = o mesmo, mas o orçamento KeroSolar JÁ VAI ao cliente (como o "faz" de kWh).
   if (mime === 'application/pdf') {
-    const { lerComandoOrcaEsse } = await import('@/lib/crm/belenus/pdf-fornecedor')
-    const cmd = lerComandoOrcaEsse(caption)
+    const { lerComandoPdfFornecedor } = await import('@/lib/crm/belenus/pdf-fornecedor')
+    const cmd = lerComandoPdfFornecedor(caption)
     if (cmd) {
       try {
         const { processarPdfFornecedor } = await import('@/lib/crm/belenus/pdf-fornecedor-cmd')
         const texto = await processarPdfFornecedor(leadId, Buffer.from(await file.arrayBuffer()), cmd.margem)
+        if (cmd.enviar) {
+          const { comandoEnviaOrcamento } = await import('@/lib/crm/belenus/orcamento-cmd')
+          const env = await comandoEnviaOrcamento(leadId, 'envia orçamento', session.userId)
+          return NextResponse.json({ ok: true, info: `${texto}\n\n${env.tratado ? env.texto : 'Orçamento gerado, mas não consegui enviar ao cliente: escreva "envia orçamento".'}` })
+        }
         return NextResponse.json({ ok: true, info: texto })
       } catch (err) {
         falhou('orça esse', err instanceof Error ? err.message : String(err))

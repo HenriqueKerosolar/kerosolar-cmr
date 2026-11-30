@@ -21,6 +21,23 @@ export function lerComandoOrcaEsse(legenda: string): { margem: number | null } |
   return { margem }
 }
 
+/**
+ * Legenda de um PDF de FORNECEDOR (30/11/2026, Nicinha: PDF da Belenus com "faz" não fez nada):
+ *   "orça esse [45%]"                          → gera o PDF KeroSolar SÓ para o operador (envia com "envia orçamento")
+ *   "faz" · "faz esse" · "faz orçamento" · "faz híbrido" · "faz esse 45%" → gera E ENVIA ao cliente (como o "faz" de kWh)
+ * O PDF do fornecedor nunca vai ao cliente (tem o preço de custo).
+ */
+export function lerComandoPdfFornecedor(legenda: string): { margem: number | null; enviar: boolean } | null {
+  const orca = lerComandoOrcaEsse(legenda)
+  if (orca) return { ...orca, enviar: false }
+  const t = (legenda || '').trim().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  const m = t.match(/^(?:faz|faca|fazer|monta|cota|simula)(?:\s+(?:o|um))?(?:\s+(?:esse|este|isso|desse|deste))?(?:\s+orcamento)?(?:\s+(?:desse|deste|com\s+esse|com\s+este))?(?:\s+(?:hibrido|on\s*-?\s*grid))?(?:\s+(?:com\s+)?(\d{1,3}(?:[.,]\d+)?)\s*%)?\s*[.!]?$/)
+  if (!m) return null
+  const margem = m[1] ? Number(m[1].replace(',', '.')) / 100 : null
+  if (margem != null && !(margem >= 0 && margem <= 3)) return null
+  return { margem, enviar: true }
+}
+
 export type ItemFornecedor = {
   tipo: 'modulo' | 'inversor' | 'bateria' | 'estrutura' | 'outro'
   descricao: string; fabricante?: string | null; qtde: number; unidade?: string | null

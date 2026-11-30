@@ -222,7 +222,8 @@ export default function ChatPage() {
     try {
       const fd = new FormData(); fd.append('file', file)
       // "orça esse" escrito na caixa antes de anexar = PDF do fornecedor (não vai ao cliente); só esse caso usa o texto
-      const ehOrca = /^\s*or[çc]a(r)?\s+(esse|este|isso)\b/i.test(texto)
+      // 30/11/2026: "faz" (gera e envia) também — o servidor decide; o PDF do fornecedor nunca vai ao cliente
+      const ehOrca = /^\s*(or[çc]a(r)?\s+(esse|este|isso)\b|fa[zç]a?\b|fazer\b)/i.test(texto)
       if (ehOrca) fd.append('caption', texto.trim())
       const r = await fetch(`/api/leads/${leadId}/send-media`, { method: 'POST', body: fd })
       if (ehOrca && r.ok) setTexto('')

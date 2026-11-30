@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('../ai', () => ({ loadAiConfig: vi.fn(), extractJson: vi.fn() }))
-import { lerComandoOrcaEsse, margemDe, resultadoDoFornecedor, type OrcamentoFornecedor } from './pdf-fornecedor'
+import { lerComandoOrcaEsse, lerComandoPdfFornecedor, margemDe, resultadoDoFornecedor, type OrcamentoFornecedor } from './pdf-fornecedor'
 
 const hib: OrcamentoFornecedor = {
   hibrido: true, total: 30000, fornecedor: 'X',
@@ -40,5 +40,17 @@ describe('PDF do fornecedor → orçamento KeroSolar (dono, 24/11/2026)', () => 
   it('sem total ou sem painéis → erro claro (nada é gerado)', () => {
     expect(() => resultadoDoFornecedor({ ...hib, total: null }, 0.5, null)).toThrow(/VALOR TOTAL/)
     expect(() => resultadoDoFornecedor({ ...hib, itens: hib.itens.slice(1) }, 0.5, null)).toThrow(/painéis/)
+  })
+})
+
+describe('legenda "faz" no PDF do fornecedor (30/11/2026, Nicinha)', () => {
+  it('faz = gera e envia; orça esse = só operador', () => {
+    expect(lerComandoPdfFornecedor('faz')).toEqual({ margem: null, enviar: true })
+    expect(lerComandoPdfFornecedor('Faz esse orçamento')).toEqual({ margem: null, enviar: true })
+    expect(lerComandoPdfFornecedor('faz híbrido')).toEqual({ margem: null, enviar: true })
+    expect(lerComandoPdfFornecedor('faz esse 45%')).toEqual({ margem: 0.45, enviar: true })
+    expect(lerComandoPdfFornecedor('orça esse')).toEqual({ margem: null, enviar: false })
+    expect(lerComandoPdfFornecedor('segue o orçamento')).toBeNull()
+    expect(lerComandoPdfFornecedor('')).toBeNull()
   })
 })
