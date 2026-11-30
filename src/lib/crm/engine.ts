@@ -305,7 +305,10 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
   // Lead da conversa (aberto) tem preferência: um contato pode ter mais de um lead aberto depois de
   // juntar Direct + WhatsApp, e cada conversa já sabe a qual lead pertence.
   const leadPreferido = convite?.leadId ?? conversation.leadId
-  let lead = (leadPreferido ? await prisma.lead.findFirst({ where: { id: leadPreferido, contactId: contact.id, status: 'open' } }) : null)
+  // 📲 30/11/2026: número extra do cliente ("me chama no meu outro número" — outro-numero.ts): a conversa já é do lead
+  //    do titular, mesmo o contato sendo outro → responde no MESMO cartão (sem abrir lead novo).
+  const outroNumeroDe = (contact.customFields as Record<string, unknown> | null)?.outroNumeroDe
+  let lead = (leadPreferido ? await prisma.lead.findFirst({ where: { id: leadPreferido, ...(outroNumeroDe ? {} : { contactId: contact.id }), status: { in: outroNumeroDe ? ['open', 'won'] : ['open'] } } }) : null)
     ?? await prisma.lead.findFirst({
       where: { contactId: contact.id, status: 'open' },
       orderBy: { createdAt: 'desc' },
@@ -394,6 +397,12 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
   await prisma.scheduledAction.updateMany({ where: { leadId: lead.id, type: { in: ['flow_noreply', 'budget_followup', 'chegada_followup', 'after_hours_resume', 'adiada_horario', 'consultor_20min'] }, done: false }, data: { done: true } })
   // 🎯 Cliente respondeu → contabiliza a resposta da variação de saudação (idempotente).
   if (!isSimulator) { const { registrarResposta } = await import('./greeting'); registrarResposta(lead.id).catch(() => {}) }
+  // 📎 Propostas que o operador mandou encaminhar para este número (outro-numero.ts): a janela de 24 h abriu agora
+  //    que a pessoa respondeu → envia os PDFs (em segundo plano; a resposta normal segue).
+  if (!isSimulator && !input.reprocessarId) {
+    const { encaminharPendentes } = await import('./outro-numero')
+    void encaminharPendentes(contact.id, conversation.id, lead.id).catch((e) => console.error('[outro numero] encaminhar falhou:', e))
+  }
 
   // 🔔 Avisa o operador no celular (push) que chegou mensagem nova do cliente.
   if (!isSimulator) {

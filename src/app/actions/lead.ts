@@ -305,6 +305,15 @@ export async function addNote(leadId: string, content: string) {
   revalidatePath(`/leads/${leadId}`)
 }
 
+/** 📲 Cliente pediu para ser chamado em outro número: liga o número ao lead e abre a conversa por template. */
+export async function chamarOutroNumero(leadId: string, telefone: string, texto?: string, propostasIds: string[] = [], nomeOutro?: string): Promise<{ ok: boolean; erro?: string; telefone?: string }> {
+  const session = await verifySession()
+  const { chamarEmOutroNumero } = await import('@/lib/crm/outro-numero')
+  const r = await chamarEmOutroNumero(leadId, telefone, texto, session.userId, propostasIds, nomeOutro)
+  revalidatePath(`/leads/${leadId}`)
+  return r.ok ? { ok: true, telefone: r.telefone } : { ok: false, erro: r.erro }
+}
+
 export async function addTask(leadId: string, title: string, dueAt?: string) {
   const session = await verifySession()
   if (!title.trim()) return

@@ -6,7 +6,74 @@ import { WhatsAppText } from '@/components/whatsapp-text'
 import { useRouter } from 'next/navigation'
 import {
   sendManualMessage, toggleLeadAi, moveLeadStage, updateLeadValue, addNote, addTask, completeTask, deleteLead, simulateClientMessage, encerrarConversa,
+  chamarOutroNumero,
 } from '@/app/actions/lead'
+
+/** 📲 "Me chama no meu outro número": liga o número ao lead e abre a conversa por template aprovado. */
+type PropostaMsg = { id: string; createdAt: string; content: string | null }
+function OutroNumero({ leadId, propostas }: { leadId: string; propostas: PropostaMsg[] }) {
+  const [aberto, setAberto] = useState(false)
+  const [tel, setTel] = useState('')
+  const [nomeOutro, setNomeOutro] = useState('')
+  const [marcadas, setMarcadas] = useState<string[]>([])
+  const [texto, setTexto] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const router = useRouter()
+  if (!aberto) {
+    return (
+      <button type="button" onClick={() => setAberto(true)} className="text-xs text-[--primary] hover:underline text-left">
+        📲 Chamar em outro número / encaminhar proposta
+      </button>
+    )
+  }
+  return (
+    <div className="space-y-1.5 rounded-md border border-[--border] p-2">
+      <p className="text-xs font-medium">📲 Chamar em outro número</p>
+      <input value={nomeOutro} onChange={(e) => setNomeOutro(e.target.value)} placeholder="Nome de quem vai receber (ex.: Carlos) — vazio = o cliente"
+        className="w-full rounded border border-[--border] px-2 py-1 text-xs" />
+      <input value={tel} onChange={(e) => setTel(e.target.value)} placeholder="DDD + número (ex.: 21 99999-8888)"
+        className="w-full rounded border border-[--border] px-2 py-1 text-xs" />
+      <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2}
+        placeholder="Mensagem (opcional). Padrão: Conforme você pediu, estou te chamando por este número para continuar o seu atendimento."
+        className="w-full rounded border border-[--border] px-2 py-1 text-xs" />
+      {propostas.length > 0 && (
+        <div className="space-y-0.5">
+          <p className="text-[11px] text-[--muted-foreground]">Encaminhar propostas (vão assim que esse número responder):</p>
+          {propostas.map((p) => {
+            const valor = (p.content ?? '').match(/R\$\s*[\d.,]+/)?.[0] ?? 'PDF'
+            const kwp = (p.content ?? '').match(/(\d+(?:,\d+)?)\s*kWp/i)?.[1]
+            const quando = new Date(p.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+            return (
+              <label key={p.id} className="flex items-start gap-1.5 text-[11px]">
+                <input type="checkbox" checked={marcadas.includes(p.id)}
+                  onChange={(e) => setMarcadas((m) => e.target.checked ? [...m, p.id] : m.filter((x) => x !== p.id))} />
+                <span>{quando} · {valor}{kwp ? ` · ${kwp} kWp` : ''}</span>
+              </label>
+            )
+          })}
+        </div>
+      )}
+      <div className="flex gap-2">
+        <button type="button" disabled={enviando || !tel.trim()}
+          onClick={async () => {
+            setEnviando(true)
+            try {
+              const r = await chamarOutroNumero(leadId, tel, texto, marcadas, nomeOutro)
+              if (!r.ok) { alert(r.erro ?? 'Não consegui enviar.'); return }
+              alert(`Mensagem enviada para +${r.telefone}. As próximas mensagens deste lead vão para esse número.${marcadas.length ? ` As ${marcadas.length} proposta(s) marcadas vão assim que ele responder.` : ''}`)
+              setAberto(false); setTel(''); setTexto(''); setNomeOutro(''); setMarcadas([]); router.refresh()
+            } catch {
+              alert('Não consegui enviar. Recarregue a página (F5) e tente de novo.')
+            } finally { setEnviando(false) }
+          }}
+          className="rounded bg-[--primary] px-2 py-1 text-xs text-white disabled:opacity-50">
+          {enviando ? 'Enviando…' : 'Enviar'}
+        </button>
+        <button type="button" onClick={() => setAberto(false)} className="text-xs text-[--muted-foreground]">Cancelar</button>
+      </div>
+    </div>
+  )
+}
 import { summarizeLeadOrigin } from '@/lib/crm/lead-origin'
 import { lerValorBRL } from '@/lib/crm/valor-brl'
 import { QuickReplies } from '@/components/quick-replies'
@@ -626,6 +693,9 @@ export function LeadCardClient({ lead }: { lead: Lead }) {
             </div>
           )}
         </div>
+
+        {/* 📲 Cliente pediu para ser chamado em outro número */}
+        <OutroNumero leadId={lead.id} propostas={(lead.messages as Array<{ id: string; direction: string; mediaType: string | null; createdAt: string; content: string | null }>).filter((m) => m.direction === 'outbound' && m.mediaType === 'document' && /or[çc]amento|proposta/i.test(m.content ?? '')).slice(-6)} />
 
         {/* Tarefas */}
         <div>

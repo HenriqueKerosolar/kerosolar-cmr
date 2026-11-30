@@ -17,7 +17,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       pipeline: { include: { stages: { orderBy: { sortOrder: 'asc' } } } },
       tasks: { orderBy: { createdAt: 'desc' } },
       notes: { orderBy: { createdAt: 'desc' }, include: { author: { select: { name: true } } } },
-      conversations: { include: { messages: { orderBy: { createdAt: 'asc' } } }, orderBy: { lastMessageAt: 'desc' }, take: 1 },
+      conversations: { include: { messages: { orderBy: { createdAt: 'asc' } } }, orderBy: { lastMessageAt: 'desc' }, take: 5 },
     },
   })
   if (!lead) notFound()
@@ -49,7 +49,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     }))
     .sort((x, y) => x.runAt.getTime() - y.runAt.getTime())
 
-  const messages = lead.conversations[0]?.messages ?? []
+  // 📲 30/11/2026: o cliente pode ter mais de um número ("me chama no meu outro número") → o histórico junta as
+  //    conversas do lead em ordem de horário; quem envia continua sendo a conversa mais recente.
+  const messages = lead.conversations.length > 1
+    ? lead.conversations.flatMap((c) => c.messages).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+    : lead.conversations[0]?.messages ?? []
+  lead.conversations = lead.conversations.slice(0, 1)
   const conversationId = lead.conversations[0]?.id ?? null
   const conversationResolved = !!lead.conversations[0]?.resolvedAt
   return <LeadCardClient lead={JSON.parse(JSON.stringify({ ...lead, messages, scheduledActions, conversationId, conversationResolved }))} />
