@@ -577,7 +577,7 @@ export async function comandoIndicacaoKwh(leadId: string, conversationId: string
   const hib = await leadQuerHibrido(leadId, conversationId, text)
   const base = cmd.tipo === 'kwh' ? calcularSolarPorKwh(cmd.valor) : calcularSolar(cmd.valor)
   const kwh = pl ? `${pl.placas} placas${pl.potenciaW ? ` de ${pl.potenciaW} W` : ''}${pl.micro ? ' com micro inversor' : ''}${pl.telhado ? `, telhado ${pl.telhado}` : ''} (~${cmd.valor} kWh/mês)`
-    : cmd.tipo === 'kwh' ? `${cmd.valor} kWh` : `conta de R$ ${cmd.valor}`
+    : `${cmd.tipo === 'kwh' ? `${cmd.valor} kWh` : `conta de R$ ${cmd.valor}`}${'micro' in cmd && cmd.micro ? ' com micro inversor' : ''}`
   const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { customFields: true } })
   const cf = (lead?.customFields as Record<string, unknown> | null) ?? {}
   // o operador disse o telhado → vale para a estrutura e fica no lead
@@ -586,6 +586,8 @@ export async function comandoIndicacaoKwh(leadId: string, conversationId: string
   // o operador disse o medidor ("faz 300 kwh monofásico") → vale para inversor/transformador e fica no lead
   const medidorCmd = pl?.medidor ?? ('medidor' in cmd ? cmd.medidor : undefined)
   if (medidorCmd) cf.medidor = medidorCmd
+  // o operador disse "micro inversor" no comando por kWh/R$ → a cotação usa micro (Deye) e fica no lead (como telhado)
+  if (!pl && 'micro' in cmd && cmd.micro) cf.microInversor = 'micro'
   // 🔌 medidor monofásico (guardado no lead) → o transformador entra no valor (regra do dono, 16/11/2026)
   let solar = ajustarPorMedidor(hib ? aplicarHibrido(base) : base, cf.medidor as string | undefined)
   // ⚡ Padrão novo (dono, 24/11/2026: "só vai pela Belenus"): on-grid → Belenus ao vivo (CRM aberto) ou banco de

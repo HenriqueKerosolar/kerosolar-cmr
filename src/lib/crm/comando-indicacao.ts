@@ -11,8 +11,8 @@
 
 export type Medidor = 'monofásico' | 'bifásico' | 'trifásico'
 export type ComandoOrcamento =
-  | { tipo: 'kwh'; valor: number; medidor?: Medidor; telhado?: string }
-  | { tipo: 'reais'; valor: number; medidor?: Medidor; telhado?: string }
+  | { tipo: 'kwh'; valor: number; medidor?: Medidor; telhado?: string; micro?: boolean }
+  | { tipo: 'reais'; valor: number; medidor?: Medidor; telhado?: string; micro?: boolean }
   | { erro: string }
 
 function numero(bruto: string): number {
@@ -91,6 +91,15 @@ export function verboParaFaz(text: string): string {
 
 export function lerComandoIndicacao(textoOriginal: string): ComandoOrcamento | null {
   const text = verboParaFaz(textoOriginal)
+  // 30/11/2026 (Nicinha): "faz 406 Kwh com micro inversor telhado cerâmico" saiu como texto PARA A CLIENTE — o micro
+  // inversor só valia no comando por placas. Agora "com micro inversor" / "microinversor" / "micro" também faz parte
+  // do comando por kWh ou R$ (em qualquer ponto depois do valor): vai para a cotação como micro inversor Deye.
+  const mic = /\s+(?:(?:com|e|no|de)\s+)?micro\s*-?\s*(?:inversor(?:es)?)?(?=\s|[.!]|$)/i.exec(text || '')
+  if (mic && /^faz\s/i.test(text || '')) {
+    const r = lerComandoIndicacao((text || '').replace(mic[0], ' ').replace(/\s+/g, ' ').trim())
+    if (!r || 'erro' in r) return r
+    return { ...r, micro: true }
+  }
   // 26/11/2026 (Iara): "Faz 300 Kwh Monofásico" saiu como texto — o medidor no fim também faz parte do comando
   const med = /\s+(?:medidor\s+|padr[aã]o\s+)?(mono|bi|tri)f[aá]sic[oa]\b/i.exec(text || '')
   if (med) {

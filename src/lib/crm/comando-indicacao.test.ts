@@ -103,3 +103,19 @@ describe('telhado sem a palavra "telhado" e aviso quando sobra algo (26/11/2026,
     expect(lerComandoIndicacao('faz R$ 800 laje')).toEqual({ tipo: 'reais', valor: 800, telhado: 'laje' })
   })
 })
+
+describe('micro inversor no comando por kWh ou R$ (Nicinha, 30/11/2026)', () => {
+  it('"faz 406 Kwh com micro inversor telhado cerâmico" → orçamento com micro (antes ia como texto para a cliente)', () => {
+    expect(lerComandoIndicacao('faz 406 Kwh com micro inversor telhado cerâmico')).toEqual({ tipo: 'kwh', valor: 406, telhado: 'cerâmico', micro: true })
+    expect(lerComandoIndicacao('faz 406 kwh microinversor')).toEqual({ tipo: 'kwh', valor: 406, micro: true })
+    expect(lerComandoIndicacao('faz 406 kwh micro')).toEqual({ tipo: 'kwh', valor: 406, micro: true })
+    expect(lerComandoIndicacao('Faz 300 kwh micro inversor monofásico')).toEqual({ tipo: 'kwh', valor: 300, medidor: 'monofásico', micro: true })
+    expect(lerComandoIndicacao('faz R$ 600 com micro-inversores')).toEqual({ tipo: 'reais', valor: 600, micro: true })
+  })
+  it('sem micro continua igual; frase solta com micro não vira comando', () => {
+    expect(lerComandoIndicacao('faz 406 kwh telhado cerâmico')).toEqual({ tipo: 'kwh', valor: 406, telhado: 'cerâmico' })
+    expect(lerComandoIndicacao('o cliente quer 406 kwh com micro inversor')).toBeNull()
+    expect(lerComandoIndicacao('faz micro inversor')).toBeNull()
+    expect(lerComandoIndicacao('faz 406 com micro')).toEqual({ erro: expect.stringContaining('Faltou a unidade') })
+  })
+})
