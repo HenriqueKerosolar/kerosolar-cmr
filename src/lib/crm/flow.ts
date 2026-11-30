@@ -568,6 +568,14 @@ export async function comandoIndicacaoKwh(leadId: string, conversationId: string
   if (!cmd) return false
   // comando incompleto/fora da faixa → avisa o operador (a tela mostra o erro) e NÃO manda nada ao cliente
   if ('erro' in cmd) throw new Error(cmd.erro)
+  // ⚡ "faz 3,76 kwp" (dono, 30/11/2026): a potência vira a geração estimada desse sistema (mesma conta do "por placas").
+  //    Sem "micro" no comando = inversor comum; com "micro" = micro inversor Deye (regra do dono).
+  let kwpCmd: number | null = null
+  if (cmd.tipo === 'kwp') {
+    const { geracaoKeroSolar } = await import('./belenus/regras')
+    kwpCmd = cmd.valor
+    cmd = { ...cmd, tipo: 'kwh', valor: Math.max(1, Math.round(geracaoKeroSolar(cmd.valor).mensal)) }
+  }
   // Qualquer valor vale (regra do dono 16/11/2026): o operador decidiu o número; só precisa ser > 0.
   const { calcularSolar, calcularSolarPorKwh, orcamentoTexto, carregarTabelaFinanciamento, aplicarHibrido, ajustarPorMedidor } = await import('./solar-calc')
   if (!(cmd.valor > 0)) throw new Error('O valor precisa ser maior que zero. Nada foi enviado ao cliente.')
@@ -577,7 +585,7 @@ export async function comandoIndicacaoKwh(leadId: string, conversationId: string
   const hib = await leadQuerHibrido(leadId, conversationId, text)
   const base = cmd.tipo === 'kwh' ? calcularSolarPorKwh(cmd.valor) : calcularSolar(cmd.valor)
   const kwh = pl ? `${pl.placas} placas${pl.potenciaW ? ` de ${pl.potenciaW} W` : ''}${pl.micro ? ' com micro inversor' : ''}${pl.telhado ? `, telhado ${pl.telhado}` : ''} (~${cmd.valor} kWh/mês)`
-    : `${cmd.tipo === 'kwh' ? `${cmd.valor} kWh` : `conta de R$ ${cmd.valor}`}${'micro' in cmd && cmd.micro ? ' com micro inversor' : ''}`
+    : `${kwpCmd ? `${kwpCmd.toLocaleString('pt-BR')} kWp (~${cmd.valor} kWh/mês)` : cmd.tipo === 'kwh' ? `${cmd.valor} kWh` : `conta de R$ ${cmd.valor}`}${'micro' in cmd && cmd.micro ? ' com micro inversor' : ''}`
   const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { customFields: true } })
   const cf = (lead?.customFields as Record<string, unknown> | null) ?? {}
   // o operador disse o telhado → vale para a estrutura e fica no lead

@@ -119,3 +119,14 @@ describe('micro inversor no comando por kWh ou R$ (Nicinha, 30/11/2026)', () => 
     expect(lerComandoIndicacao('faz 406 com micro')).toEqual({ erro: expect.stringContaining('Faltou a unidade') })
   })
 })
+
+describe('orçamento por kWp (dono, 30/11/2026)', () => {
+  it('"faz 3,76 kwp" com ou sem micro e telhado', () => {
+    expect(lerComandoIndicacao('faz 3,76 kwp')).toEqual({ tipo: 'kwp', valor: 3.76 })
+    expect(lerComandoIndicacao('Faz 5 kWp')).toEqual({ tipo: 'kwp', valor: 5 })
+    expect(lerComandoIndicacao('faz 3.76kwp com micro inversor telhado cerâmico')).toEqual({ tipo: 'kwp', valor: 3.76, telhado: 'cerâmico', micro: true })
+    expect(lerComandoIndicacao('faz 400 kwp')).toEqual({ erro: expect.stringContaining('300 kWp') })
+    // kWh continua kWh (sem micro = inversor comum)
+    expect(lerComandoIndicacao('faz 406 kwh')).toEqual({ tipo: 'kwh', valor: 406 })
+  })
+})

@@ -13,6 +13,7 @@ export type Medidor = 'monofásico' | 'bifásico' | 'trifásico'
 export type ComandoOrcamento =
   | { tipo: 'kwh'; valor: number; medidor?: Medidor; telhado?: string; micro?: boolean }
   | { tipo: 'reais'; valor: number; medidor?: Medidor; telhado?: string; micro?: boolean }
+  | { tipo: 'kwp'; valor: number; medidor?: Medidor; telhado?: string; micro?: boolean }
   | { erro: string }
 
 function numero(bruto: string): number {
@@ -131,8 +132,15 @@ export function lerComandoIndicacao(textoOriginal: string): ComandoOrcamento | n
   if (reaisAntes) return { tipo: 'reais', valor: val(reaisAntes[1], reaisAntes[2]) }
   const reaisDepois = new RegExp(String.raw`^faz\s+([\d.,]+)(\s*mil)?\s*(?:reais|real)` + fim, 'i').exec(t)
   if (reaisDepois) return { tipo: 'reais', valor: val(reaisDepois[1], reaisDepois[2]) }
+  // 30/11/2026 (dono): "faz 3,76 kwp" = pela potência do sistema (kWp com casas decimais; até 300 kWp)
+  const kwp = new RegExp(String.raw`^faz\s+(\d+(?:[.,]\d+)?)\s*kwp` + fim, 'i').exec(t)
+  if (kwp) {
+    const v = Math.round(parseFloat(kwp[1].replace(',', '.')) * 100) / 100
+    if (!(v > 0) || v > 300) return { erro: 'A potência precisa estar entre 0 e 300 kWp (ex.: "faz 3,76 kwp"). Nada foi enviado ao cliente.' }
+    return { tipo: 'kwp', valor: v }
+  }
   const kwh = new RegExp(String.raw`^faz\s+([\d.,]+)(\s*mil)?\s*(?:kwh|kw\/h|kw|k)` + fim, 'i').exec(t)
   if (kwh) return { tipo: 'kwh', valor: val(kwh[1], kwh[2]) }
-  if (/^faz\s+[\d.,]+\s*[.!]?$/i.test(t)) return { erro: 'Faltou a unidade: escreva "faz 800 kwh" (consumo) ou "faz R$ 800" (valor da conta). Nada foi enviado ao cliente.' }
+  if (/^faz\s+[\d.,]+\s*[.!]?$/i.test(t)) return { erro: 'Faltou a unidade: escreva "faz 800 kwh" (consumo), "faz R$ 800" (valor da conta) ou "faz 3,76 kwp" (potência). Nada foi enviado ao cliente.' }
   return null
 }
