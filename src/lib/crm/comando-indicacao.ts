@@ -89,7 +89,42 @@ export function lerComandoPlacas(text: string): ComandoPlacas | null {
  * mensagem inteira tem de ser o comando). "simula financiamento/cartão" é tratado antes (lerComandoSimulacao).
  */
 export function verboParaFaz(text: string): string {
-  return (text || '').trim().replace(/^(?:simul[ae]r?|or[çc][ae]r?|cot[ae]r?|calcul[ae]r?|mont[ae]r?|mand[ae]r?|fa[çc]a|fazer|faz)\b\s*/i, 'faz ')
+  return normalizarSinonimos(text)
+    .replace(/^(?:(?:me|pode|por favor|pf|favor)\s+)?(?:simul[ae]r?|or[çc][ae]r?|cot[ae]r?|calcul[ae]r?|mont[ae]r?|mand[ae]r?|ger[ae]r?|prepar[ae]r?|elabor[ae]r?|fa[çc]a|fazer|faz)\b\s*(?:(?:pra|para)\s+mim\s+|a[ií]\s+)?/i, 'faz ')
+}
+
+/**
+ * 🔤 Sinônimos (dono, 30/11/2026: "estenda sinônimos também"). Troca o jeito de escrever pelo nome que o comando
+ * entende, ANTES de ler — a regra continua: a mensagem inteira tem de ser o comando.
+ */
+export function normalizarSinonimos(text: string): string {
+  let t = ` ${(text || '').trim()} `
+  const troca = (re: RegExp, por: string) => { t = t.replace(re, por) }
+  // unidades de consumo / potência
+  troca(/\s*(?:kw\s*p|kwp|quilowatts?[\s-]*pico|kilowatts?[\s-]*pico)(?=[\s.!,]|$)/gi, ' kwp')   // antes do kWh
+  troca(/\s*(?:kw\s*h|kwh|quilowatts?(?:[\s-]*hora)?|kilowatts?(?:[\s-]*hora)?)(?:\s*(?:\/|por|ao)\s*m[eê]s|\s*mensais?|\s*m[eê]s)?(?=[\s.!,]|$)/gi, ' kwh')
+  troca(/(\d)\s*(?:watts?|wp)(?=[\s.!,]|$)/gi, '$1w')
+  // conta em reais: "conta de 600", "conta de R$ 600", "600 de conta"
+  troca(/\b(?:uma\s+)?conta\s+(?:de\s+luz\s+)?(?:de\s+)?(?:r\$\s*)?([\d.,]+(?:\s*mil)?)(?:\s*reais)?/gi, 'R$ $1')
+  troca(/(?:r\$\s*)?([\d.,]+(?:\s*mil)?)\s*(?:reais\s+)?de\s+conta(?:\s+de\s+luz)?/gi, 'R$ $1')
+  // placas
+  troca(/\b(?:placas?|pain[eé]is|painel|m[oó]dulos?)\s+(?:solar(?:es)?|fotovoltaic[oa]s?)\b/gi, 'placas')
+  // micro inversor
+  troca(/\bmicro[\s-]*inversor(?:es)?\b/gi, 'micro inversor')
+  troca(/\bmicros\b/gi, 'micro')
+  // inversor comum (é o padrão: só some do texto)
+  troca(/\s+(?:com\s+)?inversor(?:es)?\s+(?:comum|normal|convencional|string|on[\s-]*grid|central)\b/gi, ' ')
+  // bateria = híbrido
+  troca(/\s+(?:com\s+|e\s+)?baterias?\b/gi, ' híbrido')
+  // telhado
+  troca(/\b(?:telhas?\s+)?(?:de\s+)?(?:barro|francesa|portuguesa|romana|americana|colonial|cer[aâ]mic[oa]s?)\b(?:\s+(?:de\s+)?(?:barro|francesa|portuguesa|romana|americana|colonial))?/gi, 'ceramico')
+  troca(/\b(?:telhas?\s+)?(?:de\s+)?(?:fibro(?:cimento)?|eternit|brasilit|amianto|ondulad[ao]s?)\b/gi, 'fibrocimento')
+  troca(/\b(?:telhas?\s+)?(?:de\s+)?(?:met[aá]lic[ao]s?|zinco|galvalume|trapezoidal|sandu[ií]che|termo[\s-]*ac[uú]stic[ao]s?|chapa)\b/gi, 'metalico')
+  troca(/\b(?:telhado\s+de\s+)?(?:laje|concreto)\b/gi, 'laje')
+  troca(/\b(?:no\s+)?(?:solo|ch[aã]o|terreno)\b/gi, 'solo')
+  // medidor
+  troca(/\b(?:medidor|padr[aã]o|liga[çc][aã]o|rede)\s+(mono|bi|tri)\b(?!f)/gi, 'medidor $1fásico')
+  return t.replace(/\s+/g, ' ').trim()
 }
 
 export function lerComandoIndicacao(textoOriginal: string): ComandoOrcamento | null {
