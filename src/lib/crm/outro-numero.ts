@@ -167,3 +167,39 @@ export async function buscarDestinos(q: string): Promise<Array<{ leadId: string;
   })
   return leads.map((l) => ({ leadId: l.id, nome: l.contact?.name || 'Sem nome', telefone: l.contact?.whatsappId || l.contact?.phone || null, etapa: l.stage?.name ?? null }))
 }
+
+/**
+ * 📧 Proposta (PDF) por e-mail (dono, 30/11/2026: "o cliente pediu para eu enviar para e-mail também"). O Railway
+ * bloqueia SMTP → vai pelo site da KeroSolar (/api/proposta-email, só com a chave do CRM), que manda pelo e-mail da
+ * empresa com o PDF anexado. O e-mail fica gravado no contato do lead.
+ */
+export async function enviarPropostaPorEmail(messageId: string, emailBruto: string, userId?: string): Promise<{ ok: true; info: string } | { ok: false; erro: string }> {
+  const email = (emailBruto || '').trim().toLowerCase()
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) return { ok: false, erro: 'E-mail inválido.' }
+  const msg = await prisma.message.findUnique({ where: { id: messageId }, select: { mediaUrl: true, mediaType: true, conversation: { select: { leadId: true, contactId: true } } } })
+  if (!msg?.mediaUrl || msg.mediaType !== 'document') return { ok: false, erro: 'Essa mensagem não tem PDF.' }
+  const { lerMidiaSalva } = await import('./media')
+  const pdf = lerMidiaSalva(msg.mediaUrl)
+  if (!pdf) return { ok: false, erro: 'O arquivo desse PDF não está mais no CRM.' }
+  if (pdf.subarray(0, 4).toString() !== '%PDF') return { ok: false, erro: 'Esse arquivo não é um PDF.' }
+  const relay = process.env.LEAD_EMAIL_RELAY_URL?.trim()
+  if (!relay) return { ok: false, erro: 'Envio de e-mail não configurado (LEAD_EMAIL_RELAY_URL).' }
+  const url = relay.replace(/\/api\/lead\/?$/, '/api/proposta-email')
+  const leadId = msg.conversation?.leadId ?? null
+  const lead = leadId ? await prisma.lead.findUnique({ where: { id: leadId }, include: { contact: true } }) : null
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-relay-key': process.env.WEBCHAT_API_KEY ?? '' },
+    body: JSON.stringify({ to: email, nome: lead?.contact?.name ?? '', arquivo: { filename: 'Proposta-KeroSolar.pdf', base64: pdf.toString('base64') } }),
+    signal: AbortSignal.timeout(45000),
+  }).catch((e: unknown) => ({ ok: false, status: 0, text: async () => String(e) }) as const)
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '')
+    console.error('[proposta-email] falhou (%d): %s', res.status, txt.slice(0, 200))
+    return { ok: false, erro: res.status === 401 ? 'O site recusou a chave do CRM.' : `Não consegui enviar o e-mail (${res.status || 'sem resposta do site'}).` }
+  }
+  if (lead?.contact && lead.contact.email !== email) await prisma.contact.update({ where: { id: lead.contact.id }, data: { email } }).catch(() => {})
+  if (leadId) await prisma.note.create({ data: { leadId, type: 'system', content: `📧 Proposta enviada por e-mail para ${email}.` } }).catch(() => {})
+  void userId
+  return { ok: true, info: `Proposta enviada por e-mail para ${email}.` }
+}

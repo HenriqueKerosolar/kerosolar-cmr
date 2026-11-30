@@ -6,13 +6,15 @@ import { WhatsAppText } from '@/components/whatsapp-text'
 import { useRouter } from 'next/navigation'
 import {
   sendManualMessage, toggleLeadAi, moveLeadStage, updateLeadValue, addNote, addTask, completeTask, deleteLead, simulateClientMessage, encerrarConversa,
-  chamarOutroNumero, encaminharPropostaAction, buscarDestinosAction,
+  chamarOutroNumero, encaminharPropostaAction, buscarDestinosAction, enviarPropostaEmailAction,
 } from '@/app/actions/lead'
 
 /** 📲 "Me chama no meu outro número": liga o número ao lead e abre a conversa por template aprovado. */
 /** ↪ Encaminhar um PDF para outra conversa (escolhe o cliente pelo nome ou telefone). */
-function EncaminharProposta({ messageId }: { messageId: string }) {
+function EncaminharProposta({ messageId, emailPadrao }: { messageId: string; emailPadrao: string }) {
   const [aberto, setAberto] = useState(false)
+  const [modo, setModo] = useState<'crm' | 'email'>('crm')
+  const [email, setEmail] = useState(emailPadrao)
   const [q, setQ] = useState('')
   const [lista, setLista] = useState<Array<{ leadId: string; nome: string; telefone: string | null; etapa: string | null }>>([])
   const [enviando, setEnviando] = useState(false)
@@ -21,11 +23,40 @@ function EncaminharProposta({ messageId }: { messageId: string }) {
     const t = setTimeout(() => { buscarDestinosAction(q).then(setLista).catch(() => setLista([])) }, 300)
     return () => clearTimeout(t)
   }, [q, aberto])
-  if (!aberto) return <button type="button" onClick={() => setAberto(true)} className="text-xs underline">↪ Encaminhar</button>
+  if (!aberto) {
+    return (
+      <button type="button" onClick={() => setAberto(true)} title="Encaminhar (outro cliente ou e-mail)"
+        className="px-2 py-1 text-emerald-600 hover:bg-emerald-100 dark:hover:bg-emerald-950/30 rounded-lg text-xs">↪</button>
+    )
+  }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setAberto(false)}>
       <div className="w-80 space-y-2 rounded-lg bg-white p-3 text-zinc-900 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <p className="text-sm font-medium">↪ Encaminhar proposta para…</p>
+        <p className="text-sm font-medium">↪ Encaminhar proposta</p>
+        <div className="flex gap-1 text-xs">
+          <button type="button" onClick={() => setModo('crm')} className={`flex-1 rounded px-2 py-1 ${modo === 'crm' ? 'bg-orange-500 text-white' : 'bg-zinc-100'}`}>💬 Outro cliente do CRM</button>
+          <button type="button" onClick={() => setModo('email')} className={`flex-1 rounded px-2 py-1 ${modo === 'email' ? 'bg-orange-500 text-white' : 'bg-zinc-100'}`}>📧 Por e-mail</button>
+        </div>
+        {modo === 'email' ? (
+          <div className="space-y-2">
+            <input autoFocus type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="e-mail do cliente"
+              className="w-full rounded border border-zinc-300 px-2 py-1 text-sm" />
+            <button type="button" disabled={enviando || !email.includes('@')}
+              onClick={async () => {
+                setEnviando(true)
+                try {
+                  const r = await enviarPropostaEmailAction(messageId, email)
+                  alert(r.ok ? r.info : r.erro)
+                  if (r.ok) setAberto(false)
+                } catch { alert('Não consegui enviar. Recarregue a página (F5) e tente de novo.') } finally { setEnviando(false) }
+              }}
+              className="w-full rounded bg-orange-500 px-2 py-1.5 text-sm text-white disabled:opacity-50">
+              {enviando ? 'Enviando…' : 'Enviar por e-mail'}
+            </button>
+            <button type="button" onClick={() => setAberto(false)} className="text-xs text-zinc-500">Cancelar</button>
+          </div>
+        ) : (<>
+
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome ou telefone do cliente"
           className="w-full rounded border border-zinc-300 px-2 py-1 text-sm" />
         <div className="max-h-64 space-y-1 overflow-y-auto">
@@ -48,6 +79,7 @@ function EncaminharProposta({ messageId }: { messageId: string }) {
           {q.trim().length >= 2 && lista.length === 0 && <p className="text-xs text-zinc-500">Nenhum cliente encontrado.</p>}
         </div>
         <button type="button" onClick={() => setAberto(false)} className="text-xs text-zinc-500">Cancelar</button>
+        </>)}
       </div>
     </div>
   )
@@ -454,6 +486,7 @@ export function LeadCardClient({ lead }: { lead: Lead }) {
                       title="Editar mensagem">
                       ✏️
                     </button>}
+                    {m.mediaType === 'document' && m.mediaUrl && <EncaminharProposta messageId={m.id} emailPadrao={lead.contact?.email ?? ''} />}
                     <button onClick={() => deletarMensagem(m.id)}
                       className="px-2 py-1 text-red-500 hover:bg-red-100 dark:hover:bg-red-950/30 rounded-lg text-xs"
                       title="Deletar mensagem">
@@ -492,7 +525,6 @@ export function LeadCardClient({ lead }: { lead: Lead }) {
                     return (
                       <div className="flex items-center gap-3 mb-1">
                         <a href={u} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs underline">📎 Abrir arquivo</a>
-                        {t === 'document' && <EncaminharProposta messageId={m.id} />}
                       </div>
                     )
                   })()}

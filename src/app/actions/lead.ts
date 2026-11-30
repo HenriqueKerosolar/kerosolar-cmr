@@ -345,3 +345,10 @@ export async function buscarDestinosAction(q: string) {
   const { buscarDestinos } = await import('@/lib/crm/outro-numero')
   return buscarDestinos(q)
 }
+
+/** 📧 Envia o PDF de uma mensagem por e-mail ao cliente. */
+export async function enviarPropostaEmailAction(messageId: string, email: string) {
+  const session = await verifySession()
+  const { enviarPropostaPorEmail } = await import('@/lib/crm/outro-numero')
+  return enviarPropostaPorEmail(messageId, email, session.userId)
+}
