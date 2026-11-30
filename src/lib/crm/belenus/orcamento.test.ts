@@ -124,3 +124,13 @@ describe('PDF', () => {
     fs.writeFileSync(saida, pdf)
   })
 })
+
+describe('observação do inversor híbrido (30/11/2026)', () => {
+  const peca = (descricao: string, qtde = 1) => ({ descricao, qtde }) as never
+  it('híbrido sem bateria = pronto para receber depois; com bateria = inclusa; on-grid = nada', async () => {
+    const { observacaoHibrido } = await import('./orcamento')
+    expect(observacaoHibrido({ inversor: peca('INVERSOR DE CORRENTE HIBRIDO BIFASICO 6KW LUXPOWER'), componentesCC: [], componentesCA: [] })[0]).toContain('pronto para receber baterias')
+    expect(observacaoHibrido({ inversor: peca('INVERSOR HIBRIDO 6KW'), componentesCC: [peca('BATERIA LITIO 5KWH')], componentesCA: [] })[0]).toContain('com bateria')
+    expect(observacaoHibrido({ inversor: peca('INVERSOR ON GRID 3KW AUXSOL'), componentesCC: [], componentesCA: [] })).toEqual([])
+  })
+})

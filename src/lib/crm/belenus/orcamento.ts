@@ -88,6 +88,18 @@ export const OBSERVACOES_PADRAO = [
   'Os prazos de homologação dependem da concessionária.',
 ]
 
+/**
+ * Inversor HÍBRIDO (dono, 30/11/2026: "pode ser sem bateria também, para o cliente colocar no futuro"): o PDF diz
+ * se a bateria está inclusa ou se o sistema fica pronto para recebê-la depois.
+ */
+export function observacaoHibrido(r: Pick<ResultadoCotacao, 'inversor' | 'componentesCC' | 'componentesCA'>): string[] {
+  if (!/h[ií]brid/i.test(r.inversor?.descricao ?? '')) return []
+  const temBateria = [...(r.componentesCC ?? []), ...(r.componentesCA ?? [])].some((p) => /bateria/i.test(p.descricao) && p.qtde > 0)
+  return [temBateria
+    ? 'Sistema híbrido com bateria: parte da energia fica guardada para usar à noite ou quando faltar luz.'
+    : 'Inversor híbrido: o sistema já fica pronto para receber baterias no futuro (baterias não inclusas neste orçamento).']
+}
+
 export type LeadOrcamento = {
   id: string
   nome?: string | null
@@ -167,7 +179,7 @@ export function montarDadosOrcamento(r: ResultadoCotacao, lead: LeadOrcamento, a
     produtos,
     valorTotal, valorPix: valorAVista(valorTotal),
     financiamento, cartao, economia,
-    observacoes: [...OBSERVACOES_PADRAO, ...(monofasico ? ['Medidor monofásico: inclui transformador.'] : [])],
+    observacoes: [...OBSERVACOES_PADRAO, ...(monofasico ? ['Medidor monofásico: inclui transformador.'] : []), ...observacaoHibrido(r)],
     monofasico,
   }
 }
