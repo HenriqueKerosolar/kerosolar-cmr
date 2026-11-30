@@ -6,10 +6,53 @@ import { WhatsAppText } from '@/components/whatsapp-text'
 import { useRouter } from 'next/navigation'
 import {
   sendManualMessage, toggleLeadAi, moveLeadStage, updateLeadValue, addNote, addTask, completeTask, deleteLead, simulateClientMessage, encerrarConversa,
-  chamarOutroNumero,
+  chamarOutroNumero, encaminharPropostaAction, buscarDestinosAction,
 } from '@/app/actions/lead'
 
 /** 📲 "Me chama no meu outro número": liga o número ao lead e abre a conversa por template aprovado. */
+/** ↪ Encaminhar um PDF para outra conversa (escolhe o cliente pelo nome ou telefone). */
+function EncaminharProposta({ messageId }: { messageId: string }) {
+  const [aberto, setAberto] = useState(false)
+  const [q, setQ] = useState('')
+  const [lista, setLista] = useState<Array<{ leadId: string; nome: string; telefone: string | null; etapa: string | null }>>([])
+  const [enviando, setEnviando] = useState(false)
+  useEffect(() => {
+    if (!aberto || q.trim().length < 2) { setLista([]); return }
+    const t = setTimeout(() => { buscarDestinosAction(q).then(setLista).catch(() => setLista([])) }, 300)
+    return () => clearTimeout(t)
+  }, [q, aberto])
+  if (!aberto) return <button type="button" onClick={() => setAberto(true)} className="text-xs underline">↪ Encaminhar</button>
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setAberto(false)}>
+      <div className="w-80 space-y-2 rounded-lg bg-white p-3 text-zinc-900 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <p className="text-sm font-medium">↪ Encaminhar proposta para…</p>
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome ou telefone do cliente"
+          className="w-full rounded border border-zinc-300 px-2 py-1 text-sm" />
+        <div className="max-h-64 space-y-1 overflow-y-auto">
+          {lista.map((d) => (
+            <button key={d.leadId} type="button" disabled={enviando}
+              onClick={async () => {
+                if (!confirm(`Encaminhar esta proposta para ${d.nome}?`)) return
+                setEnviando(true)
+                try {
+                  const r = await encaminharPropostaAction(messageId, d.leadId)
+                  alert(r.ok ? r.info : r.erro)
+                  if (r.ok) setAberto(false)
+                } catch { alert('Não consegui encaminhar. Recarregue a página (F5) e tente de novo.') } finally { setEnviando(false) }
+              }}
+              className="w-full rounded border border-zinc-200 px-2 py-1 text-left text-xs hover:bg-zinc-100 disabled:opacity-50">
+              <span className="font-medium">{d.nome}</span>
+              <span className="text-zinc-500"> · {d.telefone ?? 'sem telefone'}{d.etapa ? ` · ${d.etapa}` : ''}</span>
+            </button>
+          ))}
+          {q.trim().length >= 2 && lista.length === 0 && <p className="text-xs text-zinc-500">Nenhum cliente encontrado.</p>}
+        </div>
+        <button type="button" onClick={() => setAberto(false)} className="text-xs text-zinc-500">Cancelar</button>
+      </div>
+    </div>
+  )
+}
+
 type PropostaMsg = { id: string; createdAt: string; content: string | null }
 function OutroNumero({ leadId, propostas }: { leadId: string; propostas: PropostaMsg[] }) {
   const [aberto, setAberto] = useState(false)
@@ -446,7 +489,12 @@ export function LeadCardClient({ lead }: { lead: Lead }) {
                       return <audio controls src={u} className="mb-1 max-w-[220px]" />
                     if (t === 'video' || /\.(mp4|mov|3gp|webm)$/i.test(u))
                       return <video controls src={u} className="rounded-lg max-w-full mb-1 max-h-60" />
-                    return <a href={u} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs underline mb-1">📎 Abrir arquivo</a>
+                    return (
+                      <div className="flex items-center gap-3 mb-1">
+                        <a href={u} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs underline">📎 Abrir arquivo</a>
+                        {t === 'document' && <EncaminharProposta messageId={m.id} />}
+                      </div>
+                    )
                   })()}
                   <WhatsAppText text={m.content} />
                   <div className={`text-[10px] mt-1 flex items-center justify-end gap-1 ${isIn ? 'text-[--muted-foreground]' : 'opacity-70'}`}>

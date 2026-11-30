@@ -329,3 +329,19 @@ export async function completeTask(taskId: string) {
   await prisma.task.update({ where: { id: taskId }, data: { status: 'completed', completedAt: new Date() } })
   if (t) revalidatePath(`/leads/${t.leadId}`)
 }
+
+/** ↪ Encaminha um PDF de proposta para outra conversa (outro cliente). */
+export async function encaminharPropostaAction(messageId: string, destinoLeadId: string) {
+  const session = await verifySession()
+  const { encaminharProposta } = await import('@/lib/crm/outro-numero')
+  const r = await encaminharProposta(messageId, destinoLeadId, session.userId)
+  revalidatePath(`/leads/${destinoLeadId}`)
+  return r
+}
+
+/** Busca clientes (nome/telefone) para encaminhar. */
+export async function buscarDestinosAction(q: string) {
+  await verifySession()
+  const { buscarDestinos } = await import('@/lib/crm/outro-numero')
+  return buscarDestinos(q)
+}
