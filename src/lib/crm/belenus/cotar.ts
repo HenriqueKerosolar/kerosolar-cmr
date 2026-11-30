@@ -96,7 +96,8 @@ export function entradaDoLead(
     ligacao: lerLigacao(cf.medidor),
     tensao: lerTensao(cf.tensao ?? cf.tensaoAtendimento ?? cf.voltagem),
     telhado: lerTelhado(cf.telhado ?? cf.tipoTelhado ?? cf.roofType),
-    micro: !!opts.micro || /micro/i.test(String(cf.inversorTipo ?? cf.microInversor ?? '')),
+    // decisão explícita (comando do operador) manda; sem ela, o que o cliente pediu e ficou no lead
+    micro: opts.micro ?? /micro/i.test(String(cf.inversorTipo ?? cf.microInversor ?? '')),
     destino: lerDestino(cli.cidade, cli.uf),
     nomeCliente: cli.nome,
     entrega: cli.endereco || cli.cep ? { ...(cli.endereco ?? {}), cep: cli.cep } : null,

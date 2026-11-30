@@ -594,8 +594,12 @@ export async function comandoIndicacaoKwh(leadId: string, conversationId: string
   // o operador disse o medidor ("faz 300 kwh monofásico") → vale para inversor/transformador e fica no lead
   const medidorCmd = pl?.medidor ?? ('medidor' in cmd ? cmd.medidor : undefined)
   if (medidorCmd) cf.medidor = medidorCmd
-  // o operador disse "micro inversor" no comando por kWh/R$ → a cotação usa micro (Deye) e fica no lead (como telhado)
-  if (!pl && 'micro' in cmd && cmd.micro) cf.microInversor = 'micro'
+  // 🔌 Micro (dono, 30/11/2026): CADA comando decide. Escreveu "micro" → micro inversor Deye; não escreveu →
+  //    inversor comum, mesmo que um pedido anterior deste lead tenha sido com micro (antes ficava gravado no lead
+  //    e o "faz 406 kwh" seguinte saiu com micro). A marca antiga do lead é apagada.
+  const microCmd = pl ? pl.micro : ('micro' in cmd && !!cmd.micro)
+  delete cf.microInversor
+  if (/micro/i.test(String(cf.inversorTipo ?? ''))) delete cf.inversorTipo
   // 🔌 medidor monofásico (guardado no lead) → o transformador entra no valor (regra do dono, 16/11/2026)
   let solar = ajustarPorMedidor(hib ? aplicarHibrido(base) : base, cf.medidor as string | undefined)
   // ⚡ Padrão novo (dono, 24/11/2026: "só vai pela Belenus"): on-grid → Belenus ao vivo (CRM aberto) ou banco de
@@ -606,7 +610,7 @@ export async function comandoIndicacaoKwh(leadId: string, conversationId: string
     const auto = await import('./belenus/auto')
     const chave = await auto.belenusAutoLigado()
     if (chave.ligado) {
-      const bel = await auto.orcamentoBelenusAuto({ leadId, consumoKwh: base.consumoKwh, cf, limiteMs: 90_000, kit: kitPlacas })
+      const bel = await auto.orcamentoBelenusAuto({ leadId, consumoKwh: base.consumoKwh, cf, limiteMs: 90_000, kit: kitPlacas, micro: microCmd })
       if (bel.ok) {
         solar = auto.solarComValorBelenus(solar, bel.valorCliente, !!bel.resultado.transformador)
         // "um ou outro" (dono, 24/11/2026): vai SÓ o PDF com legenda curta; o texto fica de reserva se o PDF falhar

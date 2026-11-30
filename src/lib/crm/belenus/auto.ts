@@ -64,6 +64,8 @@ export async function orcamentoBelenusAuto(p: {
   leadId: string; consumoKwh: number; cf: Record<string, unknown>; limiteMs?: number; agora?: Date
   /** Pedido por placas ("faz orçamento 4 placas de 700W com micro"): quantidade e placa fixas. */
   kit?: { placas: number; moduloW: number | null; micro: boolean }
+  /** Comando do operador: true = micro, false = inversor comum (manda mais que o que estiver gravado no lead). */
+  micro?: boolean
 }): Promise<OrcamentoAuto> {
   const limite = p.limiteMs ?? LIMITE_AUTO_MS
   const inicio = Date.now()
@@ -74,7 +76,7 @@ export async function orcamentoBelenusAuto(p: {
       ? { kwp: Math.round(p.kit.placas * (p.kit.moduloW ?? 620)) / 1000, placas: p.kit.placas }
       : dimC
     const lead = await prisma.lead.findUnique({ where: { id: p.leadId }, select: { contact: { select: { name: true, phone: true, whatsappId: true, email: true, customFields: true } } } })
-    const entrada = { ...entradaDoLead(dim.kwp, p.cf, lead?.contact, { micro: p.kit?.micro }), ...(p.kit ? { placas: p.kit.placas, moduloW: p.kit.moduloW } : {}) }
+    const entrada = { ...entradaDoLead(dim.kwp, p.cf, lead?.contact, { micro: p.kit?.micro ?? p.micro }), ...(p.kit ? { placas: p.kit.placas, moduloW: p.kit.moduloW } : {}) }
     // 1º Belenus ao vivo (pelo CRM aberto no navegador / proxy); fora do alcance ou falhou → banco de referência
     let resultado: ResultadoCotacao | null = null
     let motivoBelenus = ''

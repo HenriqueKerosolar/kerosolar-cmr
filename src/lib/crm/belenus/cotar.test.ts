@@ -358,3 +358,13 @@ describe('tempo limite e novas tentativas (dono, 24/11/2026: Belenus lenta)', ()
       .rejects.toThrow('A Belenus recusou o acesso (HTTP 401, etapa: módulos).')
   })
 })
+
+describe('micro só quando o comando pede (dono, 30/11/2026)', () => {
+  it('false do comando vence a marca "micro" gravada no lead; sem decisão usa o lead', async () => {
+    const { entradaDoLead } = await import('./cotar')
+    expect(entradaDoLead(3.76, { microInversor: 'micro' }, null, { micro: false }).micro).toBe(false)
+    expect(entradaDoLead(3.76, {}, null, { micro: true }).micro).toBe(true)
+    expect(entradaDoLead(3.76, { inversorTipo: 'micro' }, null).micro).toBe(true)
+    expect(entradaDoLead(3.76, {}, null).micro).toBe(false)
+  })
+})
