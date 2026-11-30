@@ -130,3 +130,13 @@ describe('orçamento por kWp (dono, 30/11/2026)', () => {
     expect(lerComandoIndicacao('faz 406 kwh')).toEqual({ tipo: 'kwh', valor: 406 })
   })
 })
+
+describe('"estrutura cerâmica" = telhado (30/11/2026, Nicinha: "Faz de 6 placas de 620W estrutura cerâmica")', () => {
+  it('placas e kWh', () => {
+    expect(lerComandoPlacas('Faz de 6 placas de 620W estrutura cerâmica')).toEqual({ placas: 6, potenciaW: 620, micro: false, telhado: 'ceramica', hibrido: false })
+    expect(lerComandoPlacas('faz 6 placas de 620w cerâmico')).toEqual({ placas: 6, potenciaW: 620, micro: false, telhado: 'ceramico', hibrido: false })
+    expect(lerComandoPlacas('faz 6 placas 620w com estrutura para telhado fibrocimento')?.telhado).toBe('fibrocimento')
+    expect(lerComandoIndicacao('faz 406 kwh estrutura cerâmica')).toEqual({ tipo: 'kwh', valor: 406, telhado: 'cerâmica' })
+    expect(lerComandoIndicacao('406 Kwh com estrutura ceramica e inversor')).toBeNull()
+  })
+})

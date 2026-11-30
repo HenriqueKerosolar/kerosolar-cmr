@@ -72,7 +72,9 @@ export function lerComandoPlacas(text: string): ComandoPlacas | null {
   const md = /\b(?:medidor\s+|padrao\s+)?(mono|bi|tri)fasic[oa]\b/.exec(resto)
   if (md) { medidor = md[1] === 'mono' ? 'monofásico' : md[1] === 'bi' ? 'bifásico' : 'trifásico'; resto = resto.replace(md[0], ' ') }
   let telhado: string | null = null
-  const tel = /\b(?:no\s+|em\s+|com\s+|e\s+)?telhado\s+(?:de\s+)?([a-z ]+?)\s*$/.exec(resto)
+  // 30/11/2026 (Nicinha): "estrutura cerâmica" = telhado cerâmico; o tipo sozinho ("cerâmico") também vale
+  const tel = /\b(?:no\s+|em\s+|com\s+|e\s+)?(?:telhado|estrutura)\s+(?:de\s+|para\s+|pra\s+)?(?:telhado\s+)?([a-z ]+?)\s*$/.exec(resto)
+    ?? /\b(?:no\s+|em\s+|com\s+|e\s+)?((?:telha\s+)?(?:ceramic[oa]|colonial|fibrocimento|fibro|eternit|amianto|metalic[oa]|zinco|galvalume|trapezoidal|sanduiche|laje|solo))\s*$/.exec(resto)
   if (tel) { telhado = tel[1].trim() || null; resto = resto.replace(tel[0], ' ') }
   // sobrou algo além de conectivos → não é o comando (vai como texto normal)
   if (resto.replace(/\b(?:e|com|de|para|pra|no|na|em|o|a|inversor|string|on ?grid)\b/g, '').trim()) return null
@@ -110,7 +112,7 @@ export function lerComandoIndicacao(textoOriginal: string): ComandoOrcamento | n
     return { ...r, medidor: tipoMed === 'mono' ? 'monofásico' : tipoMed === 'bi' ? 'bifásico' : 'trifásico' }
   }
   // 26/11/2026 (Alberto): "... telhado cerâmico" no fim também faz parte do comando
-  const tel = /\s+(?:(?:no|em|com|e)\s+)?telhado\s+(?:de\s+)?([a-zà-ú ]+?)\s*[.!]?$/i.exec(text || '')
+  const tel = /\s+(?:(?:no|em|com|e)\s+)?(?:telhado|estrutura)\s+(?:de\s+|para\s+|pra\s+)?(?:telhado\s+)?([a-zà-ú ]+?)\s*[.!]?$/i.exec(text || '')
   if (tel) {
     const r = lerComandoIndicacao((text || '').slice(0, tel.index))
     if (!r || 'erro' in r) return r
