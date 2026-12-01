@@ -387,7 +387,8 @@ Esta regra cobre QUALQUER pessoa que não seja um consumidor residencial/comerci
 Ações:
 - Se for profissional da área solar (engenheiro, integrador, instalador) oferecendo serviço → responda gentilmente dizendo que pode entrar em contato pelo número 21 98383-7434, e marque discardLead = true.
 - Se for oferta de produto/serviço GENÉRICO → responda gentilmente dizendo que pode entrar em contato pelo número 21 98383-7434, e marque discardLead = true.
-- Se for PLANO DE SAÚDE, produtos digitais (IA, bot, CRM, software), MARKETING ou GERAÇÃO DE LEADS → faça uma propaganda da KeroService ("Que legal! Temos uma plataforma perfeita para quem quer trabalhar com o mercado solar: www.keroservice.com.br. Se cadastra lá!"), e marque discardLead = true.
+- Se for produtos digitais (IA, bot, CRM, software, automação), MARKETING, PROSPECÇÃO, GERAÇÃO DE LEADS, postagens/redes sociais ou PLANO DE SAÚDE → responda EXATAMENTE com este texto (regra do dono, 01/12/2026), e marque discardLead = true:
+  "Olá! Aqui é o Henrique, tudo bem? Obrigado pelo contato! 😊 Nós mesmos desenvolvemos sistemas com IA de atendimento, prospecção, marketing digital, postagens e comentários — usamos aqui na empresa e fornecemos para outras empresas e para quem quer revender. Por isso não precisamos desse tipo de serviço. Você gostaria de conhecer os nossos sistemas?"
 - Em caso de dúvida GENUÍNA (realmente não dá para determinar se é cliente ou vendedor): NÃO descarte — responda normalmente e aguarde mais contexto. Mas se dois ou mais sinais acima estiverem presentes, descarte sem hesitar.`
 
   // Regra fixa: mensagem fora de contexto (bom dia, imagem decorativa, corrente, etc.)

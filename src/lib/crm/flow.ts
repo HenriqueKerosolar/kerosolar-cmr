@@ -1206,6 +1206,8 @@ async function handleNoReply(a: { id: string; leadId: string; conversationId: st
       stageId: target.id,
       status: target.isWon ? 'won' : target.isLost ? 'lost' : 'open',
       closedAt: target.isWon || target.isLost ? new Date() : null,
+      // mudou de etapa por falta de resposta → IA religada na etapa nova (regra do dono, 01/12/2026)
+      aiEnabled: true, humanOnly: false,
     },
   })
   await prisma.note.create({

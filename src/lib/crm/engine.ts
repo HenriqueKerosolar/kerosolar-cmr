@@ -399,6 +399,25 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
   if (!isSimulator) { const { registrarResposta } = await import('./greeting'); registrarResposta(lead.id).catch(() => {}) }
   // 📎 Propostas que o operador mandou encaminhar para este número (outro-numero.ts): a janela de 24 h abriu agora
   //    que a pessoa respondeu → envia os PDFs (em segundo plano; a resposta normal segue).
+  // 🤝 Profissional que ofereceu serviço respondeu SIM a "quer conhecer os nossos sistemas?" → link da Mentistec,
+  //    uma vez, mesmo com a IA pausada (profissionais.ts, dono 01/12/2026).
+  if (!isSimulator && !input.reprocessarId) {
+    const cfP = (lead.customFields as Record<string, unknown> | null) ?? {}
+    if (cfP.perguntouSistemas && !cfP.linkSistemasEnviado) {
+      const { respostaQuerConhecer, TEXTO_LINK_SISTEMAS } = await import('./profissionais')
+      if (respostaQuerConhecer(text)) {
+        await prisma.lead.update({ where: { id: lead.id }, data: { customFields: { ...cfP, linkSistemasEnviado: true } as object } })
+        const { dispatchOutbound } = await import('./flow')
+        await dispatchOutbound(conversation.id, TEXTO_LINK_SISTEMAS, undefined, 'ai', undefined, true)
+        await prisma.note.create({ data: { leadId: lead.id, type: 'system', content: '🤝 Quis conhecer os nossos sistemas → link da Mentistec enviado.' } }).catch(() => {})
+        return {
+          contactId: contact.id, conversationId: conversation.id, leadId: lead.id,
+          reply: null, aiHandled: true, handoff: false,
+          stage: pipeline.stages.find((s) => s.id === lead!.stageId)?.name ?? firstStage.name,
+        }
+      }
+    }
+  }
   if (!isSimulator && !input.reprocessarId) {
     const { encaminharPendentes } = await import('./outro-numero')
     void encaminharPendentes(contact.id, conversation.id, lead.id).catch((e) => console.error('[outro numero] encaminhar falhou:', e))
@@ -1520,12 +1539,21 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
 
   // Spam/oferta de produto a nós → responde, move para "Leads adquiridos" e fecha conversa
   if (result.discardLead) {
+    // 01/12/2026 (dono): quem chega OFERECENDO serviço (vendedor, agência, prospecção, IA...) vai para a etapa
+    // "Profissionais" (não "Leads adquiridos"). Sem essa etapa no funil, cai em "Leads adquiridos" como antes.
     const leadsAdqStage = await prisma.stage.findFirst({
+      where: { name: { equals: 'Profissionais', mode: 'insensitive' }, pipelineId: lead.pipelineId },
+    }) ?? await prisma.stage.findFirst({
       where: { name: { contains: 'adquiridos', mode: 'insensitive' }, pipelineId: lead.pipelineId },
     })
+    const cfDesc = (lead.customFields as Record<string, unknown> | null) ?? {}
     await prisma.lead.update({
       where: { id: lead.id },
-      data: { status: 'open', aiEnabled: false, closedAt: now, stageId: leadsAdqStage?.id ?? lead.stageId },
+      data: {
+        status: 'open', aiEnabled: false, closedAt: now, stageId: leadsAdqStage?.id ?? lead.stageId,
+        // perguntou "quer conhecer os nossos sistemas?" → o "sim" dele recebe o link (profissionais.ts)
+        customFields: { ...cfDesc, perguntouSistemas: /conhecer os nossos sistemas/i.test(result.reply ?? '') } as object,
+      },
     })
     await prisma.conversation.update({ where: { id: conversation.id }, data: { aiEnabled: false, resolvedAt: now } })
     await prisma.scheduledAction.updateMany({ where: { leadId: lead.id, done: false }, data: { done: true } })   // ebook, cobranças...
