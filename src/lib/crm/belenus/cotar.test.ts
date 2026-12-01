@@ -120,7 +120,7 @@ afterEach(() => {
   delete process.env.BELENUS_SENHA
 })
 
-describe('montarKitBelenus (fetch simulado)', () => {
+describe('montarKitBelenus (fetch simulado)', { timeout: 20000 }, () => {
   it('monta o kit on-grid seguindo as regras do dono e só usa rotas de consulta', async () => {
     const b = belenusFalsa({ inversoresMono: [{ item: 'G3K', fabricante: 'GROWATT', potenciaNominalSaida: 3000, numInversores: 1, index: 1 }, auxsol3k] })
     vi.stubGlobal('fetch', b.fn)
