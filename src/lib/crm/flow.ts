@@ -801,6 +801,13 @@ export async function processDueActions() {
         await prisma.scheduledAction.update({ where: { id: a.id }, data: { done: true } }).catch(() => {})
         continue
       }
+      if (a.type === 'campanha_envio') {
+        // 📣 propaganda para Leads adquiridos 30+ dias (campanha.ts) — horário e espaçamento já vêm do agendamento
+        const { enviarUmaCampanha } = await import('./campanha')
+        await enviarUmaCampanha(a)
+        await prisma.scheduledAction.update({ where: { id: a.id }, data: { done: true } }).catch(() => {})
+        continue
+      }
       if (a.type === 'broadcast_template') {
         const res = await enviarBroadcastTemplate(a)
         if (!res?.rescheduled) await prisma.scheduledAction.update({ where: { id: a.id }, data: { done: true } }).catch(() => {})

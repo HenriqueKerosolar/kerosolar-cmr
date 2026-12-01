@@ -17,6 +17,7 @@ const NAV = [
   { href: '/aprendizado',   icon: '🧠', label: 'Aprendizado' },
   { href: '/resultados',     icon: '📊', label: 'Resultados' },
   { href: '/publico',        icon: '🎯', label: 'Público' },
+  { href: '/campanhas',      icon: '📣', label: 'Campanhas', adminOnly: true },
   { href: '/whatsapp-cloud', icon: '📡', label: 'API WhatsApp' },
   { href: '/templates',      icon: '📋', label: 'Templates' },
   { href: '/listas',         icon: '🚫', label: 'Listas' },
