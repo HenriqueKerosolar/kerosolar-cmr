@@ -353,6 +353,8 @@ export async function enterStage(leadId: string, stageId: string) {
   // 🛡️ terminou de armar a etapa: se nada ficou programado e a etapa tem relógio, liga o relógio (flow-blocks.ts)
   const { garantirRelogio } = await import('./flow-blocks')
   await garantirRelogio(leadId).catch(() => {})
+  // 📣 entrou em "Leads adquiridos" → sequência de 3 mensagens do Marketing (1 por mês), se estiver aprovada
+  void import('./campanha').then((m) => m.iniciarSequencia(leadId)).catch(() => {})
 }
 
 async function enterStageInterno(leadId: string, stageId: string) {
@@ -801,11 +803,11 @@ export async function processDueActions() {
         await prisma.scheduledAction.update({ where: { id: a.id }, data: { done: true } }).catch(() => {})
         continue
       }
-      if (a.type === 'campanha_envio') {
-        // 📣 propaganda para Leads adquiridos 30+ dias (campanha.ts) — horário e espaçamento já vêm do agendamento
-        const { enviarUmaCampanha } = await import('./campanha')
-        await enviarUmaCampanha(a)
-        await prisma.scheduledAction.update({ where: { id: a.id }, data: { done: true } }).catch(() => {})
+      if (a.type === 'campanha_envio' || a.type === 'sequencia_adq') {
+        // 📣 propaganda do Marketing / sequência de Leads adquiridos (campanha.ts). Passou de 50 no dia → adia.
+        const c = await import('./campanha')
+        const adiar = a.type === 'campanha_envio' ? await c.enviarUmaCampanha(a) : await c.enviarPassoSequencia(a)
+        await prisma.scheduledAction.update({ where: { id: a.id }, data: adiar ? { runAt: adiar } : { done: true } }).catch(() => {})
         continue
       }
       if (a.type === 'broadcast_template') {

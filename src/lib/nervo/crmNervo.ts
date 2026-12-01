@@ -58,6 +58,18 @@ export interface SocialCommentReplyPayload {
   requestId: string
 }
 
+/** marketing.content.request v1 (01/12/2026) — o dono dá o TEMA no CRM; o Marketing cria; o CRM envia. */
+export interface MarketingContentRequestPayload {
+  clientAccountId: string
+  requestId: string
+  kind: 'propaganda' | 'sequencia'
+  briefing: string
+  formato: 'texto' | 'imagem' | 'video'
+  quantidade: 1 | 3
+  canal: 'whatsapp_template'
+  limites: { textoMax: number; semQuebraDeLinha: true; imagem: { tipos: string[]; maxMB: number }; video: { tipos: string[]; maxMB: number; maxSegundos: number } }
+}
+
 export interface LeadOutcomeInput {
   leadId: string
   contactPhone?: string | null
@@ -112,6 +124,8 @@ export interface CrmNervo {
   publishSocialMessageSend(payload: SocialMessageSendPayload): Promise<'queued' | 'unpaired' | 'error'>
   /** Pede ao Marketing para RESPONDER um comentário (`social.comment.reply`). Mesmas garantias do envio de DM. */
   publishSocialCommentReply(payload: SocialCommentReplyPayload): Promise<'queued' | 'unpaired' | 'error'>
+  /** Pede ao MARKETING para criar conteúdo (propaganda ou sequência; texto, imagem ou vídeo) — marketing.content.request. */
+  publishMarketingContentRequest(payload: MarketingContentRequestPayload): Promise<'queued' | 'unpaired' | 'error'>
   /** Estado da conexão com o Mind SEM falar com ele (para a tela). */
   status(): Promise<ConnectionStatus | undefined>
   /** Um passo do pareamento (pede ao Mind / confere se o dono aceitou). `restart` = pedir de novo. */
@@ -137,7 +151,7 @@ export function createCrmNervo(deps: CrmNervoDeps): CrmNervo {
       store: createPostgresConnectionStore(deps.query),
       outbox: createPostgresOutbox(deps.query),
       inbox: createPostgresInbox(deps.query),
-      provides: { events: [{ type: 'lead.stage.reached' }, { type: 'lead.qualified' },{ type: 'lead.won' }, { type: 'lead.lost' }, { type: 'social.message.send' }, { type: 'social.comment.reply' }] },
+      provides: { events: [{ type: 'lead.stage.reached' }, { type: 'lead.qualified' },{ type: 'lead.won' }, { type: 'lead.lost' }, { type: 'social.message.send' }, { type: 'social.comment.reply' }, { type: 'marketing.content.request' }] },
       seal: { secrets: config.sealSecrets },
       timeoutMs: 8_000,
       retries: 1,
@@ -239,6 +253,7 @@ export function createCrmNervo(deps: CrmNervoDeps): CrmNervo {
     receive: (req) => connection.receive(req),
     publishSocialMessageSend: (payload) => pedir('social.message.send', payload, payload.requestId),
     publishSocialCommentReply: (payload) => pedir('social.comment.reply', payload, payload.requestId),
+    publishMarketingContentRequest: async (payload) => { await connection.advance().catch(() => undefined); return pedir('marketing.content.request', payload, payload.requestId) },
     status: async () => (connection.status ? connection.status().catch(() => undefined) : undefined),
     advance: async (restart) => connection.advance(restart ? { restart: true } : undefined).catch(() => undefined),
     tick: async () => {

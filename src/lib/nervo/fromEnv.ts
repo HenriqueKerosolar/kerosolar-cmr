@@ -43,6 +43,18 @@ export function getCrmNervo(): CrmNervo | undefined {
     // 🤖 Equipe de IA do Mind (pedido K1, 29/11/2026): as 7 ferramentas crm.* anunciadas ao Mind + avisos agent.* + a janela.
     //    Registrado ANTES do 1º tick, para o Mind saber das operações desde o anúncio. Tabelas: scripts/migrar-agentes-mind.mjs.
     globalForNervo.janelaAgentes = ligarEquipeDeIa(nervo, query, log)
+    // 📣 Conteúdo criado pelo MARKETING (propaganda / sequência) — campanha.ts. Só da conta pareada; idempotente.
+    nervo.on('marketing.content.ready', async (event) => {
+      const p = event.payload as { clientAccountId?: string; requestId?: string; ok?: boolean; error?: string; itens?: unknown }
+      if (!p?.requestId || p.clientAccountId !== result.config.mindMarketingClientAccountId) return
+      const itens = Array.isArray(p.itens) ? (p.itens as Array<Record<string, unknown>>).filter((i) => typeof i?.texto === 'string').map((i, n) => {
+        const m = i.midia as { tipo?: string; url?: string } | undefined
+        const midia = m && (m.tipo === 'image' || m.tipo === 'video') && typeof m.url === 'string' && /^https:\/\//.test(m.url) ? { tipo: m.tipo, url: m.url } as const : undefined
+        return { ordem: Number(i.ordem) || n + 1, texto: String(i.texto), ...(midia ? { midia } : {}) }
+      }) : []
+      const { receberConteudo } = await import('@/lib/crm/campanha')
+      await receberConteudo({ requestId: String(p.requestId), ok: !!p.ok && itens.length > 0, error: p.error, itens })
+    })
     // 💬 Mensagens diretas (Messenger / Instagram Direct) da KeroSolar, vindas do Mind Marketing (14/11/2026):
     // o CRM atende igual ao WhatsApp e devolve a resposta pelo Nervo. Ver dmBridge.ts e socialMessages.ts.
     const clientAccountId = result.config.mindMarketingClientAccountId
