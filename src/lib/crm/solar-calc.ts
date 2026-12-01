@@ -10,8 +10,13 @@ export const FATOR_CONVERSAO = 25.41      // R$ por kWh de consumo mensal: valor
 export const ECONOMIA_PERCENT_PADRAO = 80 // % de economia (70–85)
 export const REAJUSTE_PADRAO = 8          // reajuste anual da energia (%)
 export const TARIFA_KWH = 1.22            // R$ por kWh — usado p/ comunicar "atende conta de ~R$ (kWh × 1,22)"
-export const MINIMO_KWH = 250             // abaixo disso (consumo < 250) oferecemos o kit mínimo
+export const MINIMO_KWH = 300             // dono, 01/12/2026: abaixo de 300 kWh vai sempre o kit mínimo (4 × 700 W + 1 micro = 2,8 kWp)
 export const MINIMO_KIT_KWH = 300         // menor kit que a Kerosolar oferece (300 kWh)
+/**
+ * Aviso para consumo abaixo de 300 kWh (dono, 01/12/2026 — "o sistema solar só se justifica se você for precisar de
+ * mais energia, como instalar um ar-condicionado; se não for mudar seu perfil de consumo, não vale o investimento").
+ */
+export const AVISO_CONSUMO_BAIXO = 'ℹ️ *Uma conversa sincera sobre o seu consumo:* hoje você usa menos de 300 kWh por mês, abaixo do que a gente recomenda para energia solar. Por isso o orçamento já vem com o nosso menor kit (2,8 kWp: 4 placas de 700 W com micro inversor). Ele vale a pena se você pretende *aumentar o consumo* — por exemplo, instalar um ar-condicionado, trocar o chuveiro ou o fogão por elétrico, ou se a família vai crescer. Se o seu consumo vai continuar como está, o investimento ainda não compensa, e eu prefiro te dizer isso agora 😊'
 export const MINIMO_KIT_PRECO = 7670      // preço fixo do kit mínimo de 300 kWh (R$ 7.670,00)
 
 // 🔒 FAIXAS REALISTAS — trava de segurança contra valor absurdo (código de barras /
@@ -472,9 +477,7 @@ export function orcamentoTexto(r: SolarResult): string {
   // Consumo abaixo do kit mínimo → o kit gera MAIS do que ele usa. Vira argumento de venda:
   // conforto (mais ar-condicionado) e transferência do excedente p/ outro medidor da mesma concessionária.
   const obsExcedente = r.baixoConsumo
-    ? `\n\n🔋 *Como seu consumo é baixo, o kit gera mais energia do que você usa hoje — e isso é uma vantagem:*
-• Dá pra aproveitar essa geração a mais com mais conforto (ligar mais o ar-condicionado, por exemplo).
-• E se você tiver outro imóvel com medidor na *mesma concessionária*, dá pra transferir o excedente pra lá e abater a conta dessa outra unidade também 😊`
+    ? `\n\n${AVISO_CONSUMO_BAIXO}`
     : ''
 
   // Regra do dono (2026-11-11): só afirma que a parcela fica menor que a conta quando isso é VERDADE

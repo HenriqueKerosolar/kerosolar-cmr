@@ -1,3 +1,4 @@
+import { AVISO_CONSUMO_BAIXO } from '../solar-calc'
 import 'server-only'
 // ⚡ Fase 5 (dono liberou para os clientes, 24/11/2026): o ORÇAMENTO AUTOMÁTICO do motor da IA usa a Belenus.
 //   • kWp pela fórmula (consumo ÷ (HSP 4,5 × 30 × 0,8)), kit e cotação = mesma função do "cota belenus";
@@ -60,6 +61,9 @@ function comLimite<T>(p: Promise<T>, ms: number): Promise<T> {
  * Cota na Belenus para o orçamento automático. NUNCA lança: devolve { ok:false, motivo } para o motor mandar a
  * fórmula. `cf` = customFields JÁ atualizados nesta rodada (medidor/cidade lidos agora ainda não estão no banco).
  */
+/** Menor kit da KeroSolar (dono, 01/12/2026): 4 placas de 700 W + 1 micro inversor = 2,8 kWp (≈ 300 kWh/mês). */
+export const KIT_MINIMO = { kwp: 2.8, placas: 4, moduloW: 700 } as const
+
 export async function orcamentoBelenusAuto(p: {
   leadId: string; consumoKwh: number; cf: Record<string, unknown>; limiteMs?: number; agora?: Date
   /** Pedido por placas ("faz orçamento 4 placas de 700W com micro"): quantidade e placa fixas. */
@@ -72,6 +76,9 @@ export async function orcamentoBelenusAuto(p: {
   try {
     if (!(p.consumoKwh > 0)) return { ok: false, motivo: 'sem consumo para dimensionar' }
     const dimC = dimensionarConsumoKeroSolar(p.consumoKwh)
+    // 🔽 KIT MÍNIMO (dono, 01/12/2026): "nosso menor kit é de 2,8 kWp, abaixo disso não fazemos; o de 300 kWh é com
+    //    1 micro inversor e 4 placas de 700 W". Consumo que dá até 2,8 kWp (≈ 300 kWh) → sempre esse kit.
+    if (!p.kit && dimC.kwp <= KIT_MINIMO.kwp + 1e-9) p = { ...p, kit: { placas: KIT_MINIMO.placas, moduloW: KIT_MINIMO.moduloW, micro: true } }
     const dim = p.kit
       ? { kwp: Math.round(p.kit.placas * (p.kit.moduloW ?? 620)) / 1000, placas: p.kit.placas }
       : dimC
@@ -130,9 +137,11 @@ export async function orcamentoBelenusAuto(p: {
 export type DocumentoDepois = { leadId: string; conversationId: string; arquivo: string; nome: string; caption: string; textoReserva?: string }
 
 /** Legenda curta do PDF. `solar` = orçamento já com o valor da Belenus (parcelas recalculadas). */
-export function legendaOrcamento(o: OrcamentoSalvo, solar?: { financiamento?: Array<{ parcela?: number }> } | null): string {
+export function legendaOrcamento(o: OrcamentoSalvo, solar?: { financiamento?: Array<{ parcela?: number }>; consumoKwh?: number } | null): string {
   const parcelas = (solar?.financiamento ?? []).map((f) => Number(f.parcela)).filter((p) => p > 0)
   const menor = parcelas.length ? Math.min(...parcelas) : null
+  // consumo abaixo de 300 kWh → kit mínimo + conversa sincera (dono, 01/12/2026)
+  const baixo = Number(solar?.consumoKwh) > 0 && Number(solar?.consumoKwh) < 300
   return [
     'Segue o seu orçamento da KeroSolar ☀️',
     '',
@@ -140,6 +149,7 @@ export function legendaOrcamento(o: OrcamentoSalvo, solar?: { financiamento?: Ar
     ...(menor ? [`💳 Financiamento a partir de *${brl(menor)}/mês* (1ª parcela só daqui a 120 dias)`] : []),
     '',
     'No PDF estão os equipamentos, a economia, as formas de pagamento e as garantias. Qualquer dúvida, é só me chamar 😊',
+    ...(baixo ? ['', AVISO_CONSUMO_BAIXO] : []),
   ].join('\n')
 }
 

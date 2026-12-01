@@ -65,7 +65,7 @@ export function lerComandoPlacas(text: string): ComandoPlacas | null {
   const w = /\s(?:de\s+)?(\d{3,4})\s*(?:w|wp|watts?)\b/.exec(resto)
   if (w) { potenciaW = parseInt(w[1], 10); resto = resto.replace(w[0], ' ') }
   const micro = /\bmicro/.test(resto)
-  resto = resto.replace(/\b(?:com\s+)?micro\s*-?\s*(?:inversor(?:es)?)?\b/g, ' ')
+  resto = resto.replace(/\b(?:com\s+)?(?:\d{1,2}\s+|uma?\s+)?micro\s*-?\s*(?:inversor(?:es)?)?\b/g, ' ')   // "1 microinversor" (01/12)
   const hibrido = /\bh[iy]brido\b/.test(resto)
   resto = resto.replace(/\bh[iy]brido\b/g, ' ')
   let medidor: Medidor | null = null
@@ -132,7 +132,7 @@ export function lerComandoIndicacao(textoOriginal: string): ComandoOrcamento | n
   // 30/11/2026 (Nicinha): "faz 406 Kwh com micro inversor telhado cerâmico" saiu como texto PARA A CLIENTE — o micro
   // inversor só valia no comando por placas. Agora "com micro inversor" / "microinversor" / "micro" também faz parte
   // do comando por kWh ou R$ (em qualquer ponto depois do valor): vai para a cotação como micro inversor Deye.
-  const mic = /\s+(?:(?:com|e|no|de)\s+)?micro\s*-?\s*(?:inversor(?:es)?)?(?=\s|[.!]|$)/i.exec(text || '')
+  const mic = /\s+(?:(?:com|e|no|de)\s+)?(?:\d{1,2}\s+|uma?\s+)?micro\s*-?\s*(?:inversor(?:es)?)?(?=\s|[.!]|$)/i.exec(text || '')
   if (mic && /^faz\s/i.test(text || '')) {
     const r = lerComandoIndicacao((text || '').replace(mic[0], ' ').replace(/\s+/g, ' ').trim())
     if (!r || 'erro' in r) return r

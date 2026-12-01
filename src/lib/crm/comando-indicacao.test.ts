@@ -165,3 +165,13 @@ describe('sinônimos (dono, 30/11/2026: "estenda sinônimos também")', () => {
     expect(lerComandoIndicacao('o telhado é de barro?')).toBeNull()
   })
 })
+
+describe('quantidade antes do micro (01/12/2026, Isa: "Faz com 4 placas de 700W e 1 microinversor e telhado ceramico")', () => {
+  it('placas', () => {
+    expect(lerComandoPlacas('Faz com 4 placas de 700W e 1 microinversor e telhado ceramico')).toEqual({ placas: 4, potenciaW: 700, micro: true, telhado: 'ceramico', hibrido: false })
+    expect(lerComandoPlacas('faz 8 placas de 700w com 2 micro inversores')?.micro).toBe(true)
+  })
+  it('kWh', () => {
+    expect(lerComandoIndicacao('faz 300 kwh com 1 microinversor')).toEqual({ tipo: 'kwh', valor: 300, micro: true })
+  })
+})
