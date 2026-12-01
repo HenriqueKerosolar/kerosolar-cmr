@@ -206,9 +206,11 @@ export async function toggleLeadAi(leadId: string, enabled: boolean) {
   await prisma.lead.update({ where: { id: leadId }, data: { aiEnabled: enabled, ...(enabled ? { humanOnly: false } : {}) } })
   const conv = await prisma.conversation.findFirst({ where: { leadId } })
   if (conv) await prisma.conversation.update({ where: { id: conv.id }, data: { aiEnabled: enabled } })
-  // Ao DESLIGAR a IA: cancela follow-ups/reengajamento/cobranças pendentes (nada do bot dispara)
+  // Ao DESLIGAR a IA: cancela follow-ups/reengajamento/cobranças pendentes (nada do bot dispara) — MENOS o relógio de
+  // "sem resposta" da etapa (01/12/2026, dono: mesmo com a IA desligada o lead tem de ir para a etapa seguinte, e lá
+  // a IA volta a ser ligada — flow-blocks.ts handleFlowNoReply).
   if (!enabled) {
-    await prisma.scheduledAction.updateMany({ where: { leadId, done: false }, data: { done: true } })
+    await prisma.scheduledAction.updateMany({ where: { leadId, done: false, type: { not: 'flow_noreply' } }, data: { done: true } })
   }
   await prisma.note.create({ data: { leadId, type: 'system', content: enabled ? 'IA reativada (bloqueio liberado).' : 'Atendente assumiu a conversa.' } })
   revalidatePath(`/leads/${leadId}`)
@@ -231,8 +233,10 @@ export async function encerrarConversa(conversationId: string) {
   const conv = await prisma.conversation.update({ where: { id: conversationId }, data: { resolvedAt: new Date() } })
   await prisma.message.updateMany({ where: { conversationId, direction: 'inbound', isRead: false }, data: { isRead: true } })
   if (conv.leadId) {
-    await prisma.scheduledAction.updateMany({ where: { leadId: conv.leadId, done: false }, data: { done: true } })
-    await prisma.note.create({ data: { leadId: conv.leadId, type: 'system', content: 'Conversa encerrada pelo atendente (automação pausada até o cliente voltar).' } })
+    // 01/12/2026 (dono: "isso vale para todos os clientes"): fechar a conversa só tira do Inbox. O funil CONTINUA —
+    // 3 h sem resposta → "Não respondeu o anúncio" com a mensagem da etapa, follow-ups e avisos programados (regra de
+    // 25/11: "as programações de avisos futuros podem acontecer"). Antes cancelava tudo e o lead ficava parado na Chegada.
+    await prisma.note.create({ data: { leadId: conv.leadId, type: 'system', content: 'Conversa fechada pelo atendente (saiu do Inbox; o funil e os avisos programados continuam).' } })
     revalidatePath(`/leads/${conv.leadId}`)
   }
   revalidatePath('/inbox')

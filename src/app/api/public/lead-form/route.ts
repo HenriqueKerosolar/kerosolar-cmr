@@ -153,6 +153,9 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // 🟢 Formulário do site com telefone → o CRM chama no WhatsApp (dono, 01/12/2026). Em segundo plano.
+    if (telefone) void import('@/lib/crm/site-whatsapp').then((m) => m.chamarNoWhatsappDoSite(lead.id)).catch(() => {})
+
     return cors(NextResponse.json({ ok: true, leadId: lead.id }))
   } catch (err) {
     console.error('[lead-form POST]', err)

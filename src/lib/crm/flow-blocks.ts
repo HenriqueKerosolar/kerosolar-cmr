@@ -56,8 +56,9 @@ export async function scheduleNoReply(leadId: string, conversationId: string, st
 export async function handleFlowNoReply(action: { leadId: string; conversationId: string; stageId: string | null; payload: unknown; createdAt: Date }) {
   if (!action.stageId) return
   const lead = await prisma.lead.findUnique({ where: { id: action.leadId } })
-  // IA pausada (operador assumiu) / humanOnly / mudou de etapa → não dispara a cobrança.
-  if (!lead || lead.humanOnly || !lead.aiEnabled || lead.stageId !== action.stageId) return
+  // 01/12/2026 (dono): "mesmo que esteja desabilitada a IA tem que ir, e quando chegar na nova etapa habilita a IA
+  // novamente" → IA desligada / atendente assumiu NÃO segura mais o lead na etapa. Só não vai se já mudou de etapa.
+  if (!lead || lead.stageId !== action.stageId) return
 
   // Cliente respondeu depois que a checagem foi agendada? → cancela
   const inbound = await prisma.message.count({
@@ -103,6 +104,12 @@ export async function handleFlowNoReply(action: { leadId: string; conversationId
           await prisma.task.create({
             data: { leadId: action.leadId, title: '📞 Orçamento sem retorno — retomar contato com o cliente', type: 'call', dueAt: new Date() },
           }).catch(() => {})
+        }
+        // IA volta a ficar LIGADA na etapa nova (regra do dono, 01/12/2026) — antes de entrar, para a mensagem da etapa sair
+        if (!lead.aiEnabled || lead.humanOnly) {
+          await prisma.lead.update({ where: { id: action.leadId }, data: { aiEnabled: true, humanOnly: false } }).catch(() => {})
+          await prisma.conversation.updateMany({ where: { leadId: action.leadId }, data: { aiEnabled: true } }).catch(() => {})
+          await prisma.note.create({ data: { leadId: action.leadId, type: 'system', content: 'IA religada ao mudar de etapa por falta de resposta (regra do dono).' } }).catch(() => {})
         }
         await moveLeadToStage(action.leadId, target.id, `Sem resposta — movido para "${target.name}".`)
       }

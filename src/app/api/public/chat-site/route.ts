@@ -214,6 +214,12 @@ export async function POST(req: Request) {
         },
       })
 
+      // 🟢 Deu o telefone no chat do site → o CRM chama no WhatsApp (dono, 01/12/2026). Em segundo plano.
+      if (conv.leadId) {
+        const leadId = conv.leadId
+        void import('@/lib/crm/site-whatsapp').then((m) => m.chamarNoWhatsappDoSite(leadId)).catch(() => {})
+      }
+
       return NextResponse.json({ ok: true, convId: body.convId })
     }
 
