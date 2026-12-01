@@ -42,14 +42,29 @@ async function getNoReply(stageId: string): Promise<NoReply | null> {
 }
 
 /** Agenda a checagem "sem resposta" (em pergunta de bloco OU após resposta da IA). */
-export async function scheduleNoReply(leadId: string, conversationId: string, stageId: string, isSimulator = false) {
+export async function scheduleNoReply(leadId: string, conversationId: string, stageId: string, isSimulator = false, aPartirDe?: Date) {
   if (isSimulator) return
   const nr = await getNoReply(stageId)
   if (!nr) return
   await prisma.scheduledAction.updateMany({ where: { leadId, type: 'flow_noreply', done: false }, data: { done: true } })
+  // aPartirDe (guardião): conta o prazo desde a última movimentação do lead na etapa — quem já passou do prazo vai já
+  const base = aPartirDe ? aPartirDe.getTime() : Date.now()
+  const runAt = new Date(Math.max(base + nr.minutes * 60000, Date.now() + 60_000))
+  // createdAt = a base: o handler só cancela se o cliente escrever DEPOIS dela
   await prisma.scheduledAction.create({
-    data: { leadId, conversationId, stageId, type: 'flow_noreply', payload: { step: 1 } as any, runAt: new Date(Date.now() + nr.minutes * 60000) },
+    data: { leadId, conversationId, stageId, type: 'flow_noreply', payload: { step: 1 } as any, runAt, ...(aPartirDe ? { createdAt: aPartirDe } : {}) },
   })
+}
+
+/** Última movimentação do lead: entrada na etapa atual ou a última mensagem (do cliente ou nossa), o que for mais recente. */
+async function ultimaMovimentacao(leadId: string, stageId: string): Promise<Date> {
+  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { name: true } })
+  const entrada = stage ? await prisma.note.findFirst({
+    where: { leadId, OR: [{ content: { contains: `"${stage.name}"` } }] }, orderBy: { createdAt: 'desc' }, select: { createdAt: true },
+  }) : null
+  const msg = await prisma.message.findFirst({ where: { conversation: { leadId } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } })
+  const t = Math.max(entrada?.createdAt.getTime() ?? 0, msg?.createdAt.getTime() ?? 0)
+  return t ? new Date(Math.min(t, Date.now())) : new Date()
 }
 
 /** Processa a checagem "sem resposta" (chamado pelo agendador). 2 passos: msg → mover etapa. */
@@ -271,7 +286,12 @@ export async function garantirRelogio(leadId: string): Promise<boolean> {
   if (pendentes) return false
   const conv = await prisma.conversation.findFirst({ where: { leadId }, orderBy: { lastMessageAt: 'desc' }, select: { id: true, channel: true } })
   if (!conv || conv.channel === 'simulator') return false
-  await scheduleNoReply(leadId, conv.id, lead.stageId)
+  // a última mensagem é do CLIENTE (está esperando a gente) → não é "sem resposta": não mexe (a resposta-garantida cuida)
+  const ultima = await prisma.message.findFirst({ where: { conversation: { leadId } }, orderBy: { createdAt: 'desc' }, select: { direction: true } })
+  if (ultima?.direction === 'inbound') return false
+  // prazo contado desde a última movimentação (dono, 01/12/2026: quem já está há dias parado na Repescagem vai logo
+  // para "Leads adquiridos", sem esperar mais 24 h a partir de hoje)
+  await scheduleNoReply(leadId, conv.id, lead.stageId, false, await ultimaMovimentacao(leadId, lead.stageId))
   return true
 }
 
