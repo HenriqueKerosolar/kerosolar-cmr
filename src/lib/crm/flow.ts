@@ -755,20 +755,16 @@ export async function processDueActions() {
   for (const a of due) {
     try {
       // 🤖 IA pausada no lead (aiEnabled=false → operador assumiu) ou humanOnly → cancela o nudge.
-      if (NUDGE_TYPES.has(a.type)) {
+      // 01/12/2026 (dono): a MUDANÇA DE ETAPA por falta de resposta (flow_noreply / no_reply) acontece SEMPRE — com a IA
+      // desligada também (lá na etapa nova a IA é religada, handleFlowNoReply). As MENSAGENS automáticas continuam
+      // sem sair com a IA pausada. E conversa FECHADA não cancela mais nada: fechar só tira do Inbox (antes, entrar na
+      // Repescagem fechava a conversa e isso cancelava o reengajamento e o relógio → lead parado para sempre).
+      if (NUDGE_TYPES.has(a.type) && a.type !== 'flow_noreply' && a.type !== 'no_reply') {
         const ld = await prisma.lead.findUnique({ where: { id: a.leadId }, select: { aiEnabled: true, humanOnly: true } })
         if (ld && (!ld.aiEnabled || ld.humanOnly)) {
           await prisma.scheduledAction.update({ where: { id: a.id }, data: { done: true } }).catch(() => {})
+          void import('./flow-blocks').then((m) => m.garantirRelogio(a.leadId)).catch(() => {})
           continue
-        }
-        // 🔒 Conversa ENCERRADA pelo atendente (resolvedAt) → automação não reabre.
-        //    Só volta quando o cliente escrever (o motor zera o resolvedAt no inbound).
-        if (a.conversationId) {
-          const cv = await prisma.conversation.findUnique({ where: { id: a.conversationId }, select: { resolvedAt: true } })
-          if (cv?.resolvedAt) {
-            await prisma.scheduledAction.update({ where: { id: a.id }, data: { done: true } }).catch(() => {})
-            continue
-          }
         }
       }
 
