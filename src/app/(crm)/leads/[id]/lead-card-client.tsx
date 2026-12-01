@@ -227,6 +227,7 @@ export function LeadCardClient({ lead }: { lead: Lead }) {
   const [testMode, setTestMode] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [improving, setImproving] = useState(false)
+  const [corrigindo, setCorrigindo] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
   const [pastedFile, setPastedFile] = useState<File | null>(null)
@@ -379,6 +380,22 @@ export function LeadCardClient({ lead }: { lead: Lead }) {
       setTplOpen(false)
       await poll()
     } finally { setTplSending(null) }
+  }
+
+  async function corrigirTexto() {
+    if (!text.trim()) return
+    setCorrigindo(true)
+    try {
+      const res = await fetch('/api/ai/format-text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, modo: 'corrigir' }),
+      })
+      const data = await res.json()
+      if (res.ok && data.formatted) setText(data.formatted)
+    } catch { /* ignora */ } finally {
+      setCorrigindo(false)
+    }
   }
 
   async function melhorarComIA() {
@@ -658,13 +675,21 @@ export function LeadCardClient({ lead }: { lead: Lead }) {
                 rows={Math.min(6, Math.max(1, text.split('\n').length))}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!/^\/\S*$/.test(text)) send() } }}
                 onPaste={handlePaste}
+                spellCheck lang="pt-BR" autoCorrect="on"
                 placeholder={pastedFile ? 'Legenda (opcional)…' : testMode ? '📱 Mensagem do cliente (teste do bot)…' : 'Escreva uma mensagem ou cole uma imagem (Ctrl+V)…'}
                 className={`px-3 py-2 rounded-lg border text-sm outline-none ${testMode ? 'border-violet-400 bg-violet-50 dark:bg-violet-950/20' : pastedFile ? 'border-blue-400 bg-[--background]' : 'border-[--input] bg-[--background]'} resize-none`} />
               {!testMode && (
-                <button onClick={melhorarComIA} disabled={improving || !text.trim()}
-                  className="text-left px-3 py-1.5 rounded-lg text-sm bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 font-medium self-start">
-                  {improving ? '⏳ Melhorando...' : '✨ Melhorar ou Arrumar'}
-                </button>
+                <div className="flex gap-2 self-start">
+                  <button onClick={corrigirTexto} disabled={corrigindo || improving || !text.trim()}
+                    title="Corrige só os erros de digitação e ortografia, sem mudar o texto"
+                    className="text-left px-3 py-1.5 rounded-lg text-sm bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50 font-medium">
+                    {corrigindo ? '⏳ Corrigindo...' : '✔️ Corrigir texto'}
+                  </button>
+                  <button onClick={melhorarComIA} disabled={improving || corrigindo || !text.trim()}
+                    className="text-left px-3 py-1.5 rounded-lg text-sm bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 font-medium">
+                    {improving ? '⏳ Melhorando...' : '✨ Melhorar ou Arrumar'}
+                  </button>
+                </div>
               )}
             </div>
             <button onClick={send} disabled={sending || uploading || (!text.trim() && !pastedFile)}
