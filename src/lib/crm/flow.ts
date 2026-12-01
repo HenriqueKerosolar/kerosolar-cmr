@@ -349,6 +349,13 @@ export async function dispatchOutbound(
 export const ETAPA_FECHA_CONVERSA = /recebeu or[çc]amento|repescagem|\bdias depois\b|leads adquiridos/i
 
 export async function enterStage(leadId: string, stageId: string) {
+  await enterStageInterno(leadId, stageId)
+  // 🛡️ terminou de armar a etapa: se nada ficou programado e a etapa tem relógio, liga o relógio (flow-blocks.ts)
+  const { garantirRelogio } = await import('./flow-blocks')
+  await garantirRelogio(leadId).catch(() => {})
+}
+
+async function enterStageInterno(leadId: string, stageId: string) {
   // 🎯 Público da Meta acompanha o funil (publico.ts): bom → "Leads bons"; ruim → "Excluir dos anúncios". Em segundo
   //    plano e só com META_ADS_TOKEN configurado.
   if (process.env.META_ADS_TOKEN) void import('./publico').then((m) => m.sincronizarPublicoMeta([leadId])).catch(() => {})
@@ -726,7 +733,13 @@ async function enviarTemplateParaLead(a: { leadId: string; conversationId: strin
 }
 
 /** Processa as ações agendadas vencidas. Chamado pelo poller. */
+let ultimaVarredura = 0
 export async function processDueActions() {
+  // 🛡️ a cada 6 h: leads parados sem relógio voltam a ter (guardião do funil, flow-blocks.ts)
+  if (Date.now() - ultimaVarredura > 6 * 60 * 60 * 1000) {
+    ultimaVarredura = Date.now()
+    void import('./flow-blocks').then((m) => m.varrerRelogios()).catch(() => {})
+  }
   const due = await prisma.scheduledAction.findMany({
     where: { done: false, runAt: { lte: new Date() } },
     orderBy: { runAt: 'asc' }, take: 20,

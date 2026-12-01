@@ -256,3 +256,30 @@ async function fill(text: string, leadId: string): Promise<string> {
   const saud = saudacaoAgora()
   return (text || '').replace(/\{nome\}/gi, nome).replace(/\{saudacao\}/gi, saud)
 }
+
+// 🛡️ GUARDIÃO DO FUNIL (dono, 01/12/2026: "quando acabar o tempo programado nessa etapa manda para repescagem para
+// continuar o fluxo"). Lead ABERTO numa etapa que tem relógio (noReply) e SEM nenhuma automação pendente = parado para
+// sempre (ex.: a mensagem de reengajamento não saiu, a IA estava desligada, o fluxo de blocos terminou). Aqui o
+// relógio da etapa é religado → no fim do prazo ele segue para a etapa seguinte (handleFlowNoReply).
+const TIPOS_QUE_SEGURAM = ['flow_noreply', 'no_reply', 'reengage', 'flow_continue', 'send_message', 'budget_followup', 'budget_validity', 'chegada_followup', 'after_hours_resume', 'adiada_horario', 'ac_followup', 'send_template']
+
+export async function garantirRelogio(leadId: string): Promise<boolean> {
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { status: true, stageId: true } })
+  if (!lead || lead.status !== 'open') return false
+  if (!(await getNoReply(lead.stageId))) return false
+  const pendentes = await prisma.scheduledAction.count({ where: { leadId, done: false, type: { in: TIPOS_QUE_SEGURAM } } })
+  if (pendentes) return false
+  const conv = await prisma.conversation.findFirst({ where: { leadId }, orderBy: { lastMessageAt: 'desc' }, select: { id: true, channel: true } })
+  if (!conv || conv.channel === 'simulator') return false
+  await scheduleNoReply(leadId, conv.id, lead.stageId)
+  return true
+}
+
+/** Varredura de todos os leads abertos (a cada 6 h pelo agendador e no início). Devolve quantos relógios religou. */
+export async function varrerRelogios(): Promise<number> {
+  const leads = await prisma.lead.findMany({ where: { status: 'open' }, select: { id: true } })
+  let n = 0
+  for (const l of leads) if (await garantirRelogio(l.id).catch(() => false)) n++
+  if (n) console.log(`[guardião do funil] ${n} lead(s) parado(s) voltaram a ter relógio de etapa`)
+  return n
+}
