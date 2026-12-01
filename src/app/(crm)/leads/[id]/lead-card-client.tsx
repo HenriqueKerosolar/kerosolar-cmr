@@ -157,6 +157,15 @@ import { ehVersaoVelha, recarregarPorVersaoVelha, pegarRascunho } from '@/lib/ve
 type Msg = { id: string; direction: string; senderType: string; content: string; mediaUrl: string | null; mediaType: string | null; createdAt: string; externalId?: string | null; deliveredAt?: string | null; readAt?: string | null; failedReason?: string | null }
 
 // Data e hora no horário de Brasília (DD/MM/AAAA HH:mm)
+/** Texto que deve passar pela correção automática? Comandos do operador e coisas curtas saem intactos. */
+function precisaCorrigir(t: string): boolean {
+  const s = t.trim().toLowerCase()
+  if (s.length < 4 || s.startsWith('/')) return false
+  if (/^(?:(?:me|pode|por favor|pf|favor)\s+)?(?:re)?(?:simul[ae]r?|or[çc][ae]r?|cot[ae]r?|calcul[ae]r?|mont[ae]r?|mand[ae]r?|ger[ae]r?|prepar[ae]r?|elabor[ae]r?|fa[çc]a|fazer|faz|envi[ae]r?)\b/.test(s)) return false
+  if (/^https?:\/\/\S+$/.test(s)) return false
+  return /[a-zà-ú]{3,}/.test(s)
+}
+
 function horaBrasilia(iso: string): string {
   try {
     return new Intl.DateTimeFormat('pt-BR', {
@@ -228,6 +237,9 @@ export function LeadCardClient({ lead }: { lead: Lead }) {
   const [uploading, setUploading] = useState(false)
   const [improving, setImproving] = useState(false)
   const [corrigindo, setCorrigindo] = useState(false)
+  const [autoCorrigir, setAutoCorrigir] = useState(true)
+  useEffect(() => { try { if (localStorage.getItem('crm_auto_corrigir') === '0') setAutoCorrigir(false) } catch { /* */ } }, [])
+  function trocarAutoCorrigir(v: boolean) { setAutoCorrigir(v); try { localStorage.setItem('crm_auto_corrigir', v ? '1' : '0') } catch { /* */ } }
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
   const [pastedFile, setPastedFile] = useState<File | null>(null)
@@ -332,7 +344,23 @@ export function LeadCardClient({ lead }: { lead: Lead }) {
     }
     if (!text.trim() || sending) return
     setSending(true)
-    const t = text; setText('')
+    let t = text
+    // ✔️ Correção automática (dono, 01/12/2026): ortografia e gramática corrigidas antes de sair, sem clicar
+    // em nada. Comandos do operador ("faz…", "cota belenus…", "envia orçamento", "/…") saem como foram escritos.
+    if (!testMode && autoCorrigir && precisaCorrigir(t)) {
+      setCorrigindo(true)
+      try {
+        const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 8000)
+        const res = await fetch('/api/ai/format-text', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: t, modo: 'corrigir' }), signal: ctl.signal,
+        })
+        clearTimeout(tm)
+        const data = await res.json().catch(() => ({}))
+        if (res.ok && typeof data.formatted === 'string' && data.formatted.trim()) t = data.formatted
+      } catch { /* sem correção: manda como escreveu */ } finally { setCorrigindo(false) }
+    }
+    setText('')
     if (testMode) {
       // modo teste: simula mensagem do cliente → bot responde
       setMessages((m) => [...m, { id: `tmp-${Date.now()}`, direction: 'inbound', senderType: 'contact', content: t, mediaUrl: null, mediaType: null, createdAt: new Date().toISOString() }])
@@ -694,13 +722,20 @@ export function LeadCardClient({ lead }: { lead: Lead }) {
             </div>
             <button onClick={send} disabled={sending || uploading || (!text.trim() && !pastedFile)}
               className={`px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50 ${testMode ? 'bg-violet-600 text-white' : 'bg-[--primary] text-[--primary-foreground]'}`}>
-              {testMode ? '🧪' : uploading ? '⏳' : 'Enviar'}
+              {testMode ? '🧪' : uploading ? '⏳' : corrigindo && sending ? '✔️…' : 'Enviar'}
             </button>
           </div>
           <button onClick={() => setTestMode(!testMode)}
             className={`text-[11px] px-2 py-0.5 rounded-full border transition ${testMode ? 'bg-violet-100 dark:bg-violet-950/30 border-violet-400 text-violet-700 dark:text-violet-300' : 'border-[--border] text-[--muted-foreground] hover:border-violet-400 hover:text-violet-600'}`}>
             {testMode ? '🧪 Modo teste ativo — enviando como cliente' : '🧪 Testar bot (simular cliente)'}
           </button>
+          {!testMode && (
+            <label className="ml-2 inline-flex items-center gap-1 text-[11px] text-[--muted-foreground] cursor-pointer select-none"
+              title="Corrige ortografia e gramática ao enviar. Comandos (faz…, cota belenus…) não são mexidos.">
+              <input type="checkbox" checked={autoCorrigir} onChange={(e) => trocarAutoCorrigir(e.target.checked)} />
+              ✔️ Correção automática ao enviar
+            </label>
+          )}
         </div>
       </div>
 
