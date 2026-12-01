@@ -37,6 +37,8 @@ export default async function PublicoPage() {
       </div>
       <div className="flex flex-wrap gap-3 items-center">
         <a href="/api/relatorios/publico" className="rounded-md bg-[--primary] px-4 py-2 text-sm text-white">📥 Baixar planilha (Excel)</a>
+        <a href="/api/relatorios/publico?meta=bons" className="rounded-md border border-[--border] px-4 py-2 text-sm">📤 Lista para a Meta: leads bons</a>
+        <a href="/api/relatorios/publico?meta=ruins" className="rounded-md border border-[--border] px-4 py-2 text-sm">📤 Lista para a Meta: público ruim</a>
         {s.role === 'admin' && <SincronizarMeta ligado={metaLigado} />}
       </div>
       <div className="rounded-lg border border-[--border] p-4 text-sm space-y-1">
