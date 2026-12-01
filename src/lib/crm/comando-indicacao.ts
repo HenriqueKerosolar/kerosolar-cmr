@@ -51,7 +51,7 @@ export function lerComandoSimulacao(text: string): ComandoSimulacao | null {
 //   "faz 10 placas de 620w telhado fibrocimento" · "orçamento de 6 painéis 700 w micro"
 // Placa em W (opcional: sem ela usa a faixa de 600 W da regra), micro (opcional), telhado (opcional: texto livre
 // depois de "telhado"). O texto do comando nunca vai ao cliente, só o orçamento.
-export type ComandoPlacas = { placas: number; potenciaW: number | null; micro: boolean; telhado: string | null; hibrido: boolean; medidor?: Medidor }
+export type ComandoPlacas = { placas: number; potenciaW: number | null; micro: boolean; telhado: string | null; hibrido: boolean; medidor?: Medidor; inversorKw?: number }
 
 export function lerComandoPlacas(text: string): ComandoPlacas | null {
   const t = verboParaFaz(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[.!]+$/, '').replace(/\s+/g, ' ')
@@ -64,6 +64,10 @@ export function lerComandoPlacas(text: string): ComandoPlacas | null {
   let potenciaW: number | null = null
   const w = /\s(?:de\s+)?(\d{3,4})\s*(?:w|wp|watts?)\b/.exec(resto)
   if (w) { potenciaW = parseInt(w[1], 10); resto = resto.replace(w[0], ' ') }
+  // 01/12/2026 (dono): "inversor de 5 kW" → a potência do inversor comum que a Belenus deve usar
+  let inversorKw: number | null = null
+  const inv = /\b(?:com\s+|e\s+)?(?:1\s+|um\s+)?inversor\s+(?:de\s+)?(\d{1,3}(?:[.,]\d+)?)\s*kw\b/.exec(resto)
+  if (inv) { inversorKw = parseFloat(inv[1].replace(',', '.')); resto = resto.replace(inv[0], ' ') }
   const micro = /\bmicro/.test(resto)
   resto = resto.replace(/\b(?:com\s+)?(?:\d{1,2}\s+|uma?\s+)?micro\s*-?\s*(?:inversor(?:es)?)?\b/g, ' ')   // "1 microinversor" (01/12)
   const hibrido = /\bh[iy]brido\b/.test(resto)
@@ -80,7 +84,8 @@ export function lerComandoPlacas(text: string): ComandoPlacas | null {
   if (resto.replace(/\b(?:e|com|de|para|pra|no|na|em|o|a|inversor|string|on ?grid)\b/g, '').trim()) return null
   if (!(placas > 0) || placas > 200) return null
   if (potenciaW != null && (potenciaW < 300 || potenciaW > 900)) return null
-  return { placas, potenciaW, micro, telhado, hibrido, ...(medidor ? { medidor } : {}) }
+  if (inversorKw != null && !(inversorKw > 0 && inversorKw <= 300)) return null
+  return { placas, potenciaW, micro, telhado, hibrido, ...(medidor ? { medidor } : {}), ...(inversorKw ? { inversorKw } : {}) }
 }
 
 /**

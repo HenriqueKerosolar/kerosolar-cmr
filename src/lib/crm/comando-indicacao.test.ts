@@ -175,3 +175,10 @@ describe('quantidade antes do micro (01/12/2026, Isa: "Faz com 4 placas de 700W 
     expect(lerComandoIndicacao('faz 300 kwh com 1 microinversor')).toEqual({ tipo: 'kwh', valor: 300, micro: true })
   })
 })
+
+describe('potência do inversor no comando (01/12/2026)', () => {
+  it('"inversor de 5 kW"', () => {
+    expect(lerComandoPlacas('faz 10 placas de 620w com inversor de 5 kw telhado ceramico')).toEqual({ placas: 10, potenciaW: 620, micro: false, telhado: 'ceramico', hibrido: false, inversorKw: 5 })
+    expect(lerComandoPlacas('faz 90 placas 620w inversor 50kw trifásico')?.inversorKw).toBe(50)
+  })
+})

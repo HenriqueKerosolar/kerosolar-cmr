@@ -569,12 +569,12 @@ export async function comandoIndicacaoKwh(leadId: string, conversationId: string
   //    placa fixas; o consumo vira a geração estimada desse kit (para a fórmula e as parcelas).
   const { lerComandoPlacas } = await import('./comando-indicacao')
   const pl = lerComandoPlacas(text)
-  let kitPlacas: { placas: number; moduloW: number | null; micro: boolean } | undefined
+  let kitPlacas: { placas: number; moduloW: number | null; micro: boolean; inversorKw?: number } | undefined
   let cmd: ReturnType<typeof lerComandoIndicacao>
   if (pl) {
     const { geracaoKeroSolar } = await import('./belenus/regras')
     const kwpPl = Math.round(pl.placas * (pl.potenciaW ?? 620)) / 1000
-    kitPlacas = { placas: pl.placas, moduloW: pl.potenciaW, micro: pl.micro }
+    kitPlacas = { placas: pl.placas, moduloW: pl.potenciaW, micro: pl.micro, ...(pl.inversorKw ? { inversorKw: pl.inversorKw } : {}) }
     cmd = { tipo: 'kwh', valor: Math.max(1, Math.round(geracaoKeroSolar(kwpPl).mensal)) }
   } else cmd = lerComandoIndicacao(text)
   if (!cmd) return false
