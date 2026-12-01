@@ -25,21 +25,50 @@ function graph(): { base: string; token: string; conta: string } | null {
   return { base: `https://graph.facebook.com/${process.env.META_GRAPH_VERSION || 'v23.0'}`, token, conta }
 }
 
-async function publicoId(g: NonNullable<ReturnType<typeof graph>>): Promise<string> {
-  const salvo = await prisma.systemConfig.findUnique({ where: { key: CHAVE_CONFIG } })
+export const PUBLICO_EXCLUIR = {
+  nome: NOME_PUBLICO, chave: CHAVE_CONFIG,
+  descricao: 'Leads do KeroSolar CRM descartados (spam) ou que só entraram e não responderam o anúncio. Use em "Excluir" nos conjuntos de anúncios.',
+}
+
+export const metaAdsConfigurado = () => !!graph()
+
+/** Id do público (cria na Meta na primeira vez e guarda em SystemConfig). */
+export async function publicoIdPorNome(p: { nome: string; chave: string; descricao: string }): Promise<string> {
+  const g = graph()
+  if (!g) throw new Error('META_ADS_TOKEN/META_AD_ACCOUNT_ID ausentes')
+  const salvo = await prisma.systemConfig.findUnique({ where: { key: p.chave } })
   if (salvo?.value) return salvo.value
   const r = await fetch(`${g.base}/act_${g.conta}/customaudiences`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${g.token}` },
-    body: JSON.stringify({
-      name: NOME_PUBLICO, subtype: 'CUSTOM', customer_file_source: 'USER_PROVIDED_ONLY',
-      description: 'Leads descartados no KeroSolar CRM (spam / fora do perfil). Use em "Excluir" nos conjuntos de anúncios.',
-    }),
+    body: JSON.stringify({ name: p.nome, subtype: 'CUSTOM', customer_file_source: 'USER_PROVIDED_ONLY', description: p.descricao }),
   })
   const j = await r.json() as { id?: string; error?: { message?: string } }
-  if (!r.ok || !j.id) throw new Error(`Meta não criou o público: ${j.error?.message ?? r.status}`)
-  await prisma.systemConfig.upsert({ where: { key: CHAVE_CONFIG }, create: { key: CHAVE_CONFIG, value: j.id }, update: { value: j.id } })
+  if (!r.ok || !j.id) throw new Error(`Meta não criou o público "${p.nome}": ${j.error?.message ?? r.status}`)
+  await prisma.systemConfig.upsert({ where: { key: p.chave }, create: { key: p.chave, value: j.id }, update: { value: j.id } })
   return j.id
+}
+
+async function usuariosDoPublico(id: string, hashes: string[], metodo: 'POST' | 'DELETE') {
+  const g = graph()
+  if (!g || !hashes.length) return
+  for (let i = 0; i < hashes.length; i += 5000) {   // a Meta aceita até 10 mil por chamada
+    const r = await fetch(`${g.base}/${id}/users`, {
+      method: metodo,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${g.token}` },
+      body: JSON.stringify({ payload: { schema: 'PHONE', data: hashes.slice(i, i + 5000) } }),
+    })
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({})) as { error?: { message?: string } }
+      throw new Error(`Meta recusou (${metodo} público): ${j.error?.message ?? r.status}`)
+    }
+  }
+}
+export const adicionarAoPublico = (id: string, hashes: string[]) => usuariosDoPublico(id, [...new Set(hashes)], 'POST')
+export const removerDoPublico = (id: string, hashes: string[]) => usuariosDoPublico(id, [...new Set(hashes)], 'DELETE')
+
+async function publicoId(_g: NonNullable<ReturnType<typeof graph>>): Promise<string> {
+  return publicoIdPorNome(PUBLICO_EXCLUIR)
 }
 
 /** Põe o telefone no público de exclusão. Nunca lança: devolve o que aconteceu (para a nota do lead). */

@@ -349,6 +349,9 @@ export async function dispatchOutbound(
 export const ETAPA_FECHA_CONVERSA = /recebeu or[çc]amento|repescagem|\bdias depois\b|leads adquiridos/i
 
 export async function enterStage(leadId: string, stageId: string) {
+  // 🎯 Público da Meta acompanha o funil (publico.ts): bom → "Leads bons"; ruim → "Excluir dos anúncios". Em segundo
+  //    plano e só com META_ADS_TOKEN configurado.
+  if (process.env.META_ADS_TOKEN) void import('./publico').then((m) => m.sincronizarPublicoMeta([leadId])).catch(() => {})
   {
     const st = await prisma.stage.findUnique({ where: { id: stageId }, select: { name: true } }).catch(() => null)
     if (st && ETAPA_FECHA_CONVERSA.test(st.name)) {
