@@ -445,7 +445,9 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
   //    Mensagem de TEXTO no WhatsApp: espera N segundos (ai_wait_seconds, padrão 20). Se chegou outra mensagem
   //    dele nesse tempo, ESTA não responde — a mais nova responde por todas. Foto/PDF/áudio de conta seguem na hora.
   const ehTextoPuro = !input.imageBase64 && !input.pdfBase64 && !input.pdfText && !input.mediaType
-  if (pausar && channel === 'whatsapp' && ehTextoPuro && !input.foraJanela) {
+  //    02/12/2026 (dono: "é sempre para ler o que chega antes de responder"): vale também para Instagram e Facebook
+  //    (antes só WhatsApp — a "Água Solar" chegou pelo Direct e foi respondida na hora, sem ler o contexto).
+  if (pausar && (channel === 'whatsapp' || ((channel === 'instagram' || channel === 'facebook') && !!input.permitirBelenus)) && ehTextoPuro && !input.foraJanela) {
     const espera = await segundosDeEspera()
     if (espera > 0) {
       await pausar(espera * 1000)
