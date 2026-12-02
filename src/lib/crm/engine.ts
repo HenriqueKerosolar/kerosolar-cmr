@@ -826,7 +826,8 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
         || lidoFH.kwh != null || lidoFH.reais != null
         || (/\d/.test(norm) && /(kwh|kw\/h|quilowatt|r\$|reais|conta|pain|placa)/.test(norm))
 
-      if (!jaConversou && !lead.afterHoursAsked && !recebeuRecepcao && !querDepois) {
+      const desinteresseFH = (await import('./desinteresse')).sinalizaDesinteresse(text)
+      if (!jaConversou && !lead.afterHoursAsked && !recebeuRecepcao && !querDepois && !desinteresseFH) {
         // 1) PRIMEIRO contato fora do horário → saudação de recepção (a mesma do horário comercial)
         if (!mandouConta) {
           await prisma.lead.update({ where: { id: lead.id }, data: { customFields: { ...cfFH, recepcaoForaHorario: new Date().toISOString() } as object } })
@@ -912,7 +913,10 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
     // (lead pode ter clicado o anúncio de novo depois de uma conversa anterior).
     // 🖼️ Se o cliente JÁ mandou uma imagem (foto da conta), NÃO dispara a saudação pedindo a conta
     //    de novo — deixa a mensagem seguir para a leitura por visão (extractBillFromImage) logo abaixo.
-    if (horarioComercial && (jaRespondemos === 0 || isMetaAdEntry) && !jaTemConsumo && !input.imageBase64 && !input.pdfBase64 && !input.pdfText && !lead.humanOnly) {
+    // "não tenho interesse" / "foi engano" / "já tenho sistema" junto do texto do anúncio → sem saudação pronta: a IA
+    //    lê a frase e responde com leveza (dono, 02/12/2026, Rubens)
+    const desinteresse = (await import('./desinteresse')).sinalizaDesinteresse(text)
+    if (horarioComercial && (jaRespondemos === 0 || isMetaAdEntry) && !jaTemConsumo && !desinteresse && !input.imageBase64 && !input.pdfBase64 && !input.pdfText && !lead.humanOnly) {
       const saud = saudacaoAgora()
       const cfg = await prisma.systemConfig.findUnique({ where: { key: 'welcome_message' } })
       const msg = (cfg?.value || `${saud}! Obrigada pelo contato com a KeroSolar 😊 Para eu já preparar seu orçamento de energia solar, me envia a *foto da sua conta de luz* — ou, se preferir, me diz seu *consumo médio em kWh* ou o *valor médio da conta em reais*. Qualquer uma das opções já serve!`).replace(/\{SAUDACAO\}/g, saud)
