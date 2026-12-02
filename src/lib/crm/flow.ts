@@ -897,6 +897,19 @@ export async function processDueActions() {
       }
       // 👤 "Henrique falando" — 20 min sem resposta à recepção, só DENTRO do horário de atendimento.
       //    Se o cliente respondeu (cancelado no engine) ou já passou do horário → não envia.
+      if (a.type === 'continuar_sem_resposta') {
+        // 🤔 Perguntamos "quer continuar?" (chegada confusa) e ele não respondeu em 3 h → Leads adquiridos, sem mensagem
+        const ld = await prisma.lead.findUnique({ where: { id: a.leadId }, select: { pipelineId: true, customFields: true } })
+        const cfC = (ld?.customFields as Record<string, unknown> | null) ?? {}
+        if (ld && cfC.perguntouContinuar) {
+          const { perguntouContinuar: _p, entrarEtapaDepois: _e, ...resto } = cfC
+          const adq = await prisma.stage.findFirst({ where: { pipelineId: ld.pipelineId, name: { contains: 'adquiridos', mode: 'insensitive' } } })
+          await prisma.lead.update({ where: { id: a.leadId }, data: { customFields: resto as object, ...(adq ? { stageId: adq.id } : {}) } })
+          await prisma.note.create({ data: { leadId: a.leadId, type: 'system', content: '🤔 Não respondeu se queria continuar (3 h) → movido para Leads adquiridos.' } }).catch(() => {})
+        }
+        await prisma.scheduledAction.update({ where: { id: a.id }, data: { done: true } }).catch(() => {})
+        continue
+      }
       if (a.type === 'consultor_20min') {
         try {
           const escreveu = await prisma.message.count({ where: { conversationId: a.conversationId, direction: 'inbound', createdAt: { gt: a.createdAt } } })

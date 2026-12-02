@@ -757,6 +757,61 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
     }
   }
 
+  // 🤔 CHEGADA CONFUSA (dono, 02/12/2026, Rubens: "Posso ter mais informações sobre isso? Não tenho interesse."):
+  //    em vez da saudação pedindo a conta, PERGUNTA se quer continuar. "Sim" → aí sim a boas-vindas (e o fluxo da
+  //    etapa); "não" → despedida leve e Leads adquiridos; outra coisa → a IA responde normalmente.
+  if ((aiOn || stageAuto) && !lead.humanOnly && !isSimulator) {
+    const dz = await import('./desinteresse')
+    const cfDz = (lead.customFields as Record<string, unknown> | null) ?? {}
+    const { dispatchOutbound } = await import('./flow')
+    if (cfDz.perguntouContinuar) {
+      const resp = dz.respostaContinuar(text)
+      const { perguntouContinuar: _p, entrarEtapaDepois, ...cfResto } = cfDz
+      await prisma.lead.update({ where: { id: lead.id }, data: { customFields: cfResto as object } })
+      lead = { ...lead, customFields: cfResto } as typeof lead
+      if (resp === 'sim') {
+        const saud = saudacaoAgora()
+        const cfgW = await prisma.systemConfig.findUnique({ where: { key: 'welcome_message' } })
+        const msgW = (cfgW?.value || `${saud}! Obrigada pelo contato com a KeroSolar 😊 Para eu já preparar seu orçamento de energia solar, me envia a *foto da sua conta de luz* — ou, se preferir, me diz seu *consumo médio em kWh* ou o *valor médio da conta em reais*. Qualquer uma das opções já serve!`).replace(/\{SAUDACAO\}/g, saud)
+        await simularDigitacao(msgW)
+        await dispatchOutbound(conversation.id, msgW, undefined, 'ai')
+        if (entrarEtapaDepois) {
+          const { enterStage } = await import('./flow')
+          await enterStage(lead.id, lead.stageId).catch((e) => console.error('[enterStage confirmou]', e))
+        } else {
+          const { scheduleNoReply } = await import('./flow-blocks')
+          await scheduleNoReply(lead.id, conversation.id, lead.stageId).catch(() => {})
+        }
+        await prisma.note.create({ data: { leadId: lead.id, type: 'system', content: '🤔 Cliente confirmou que quer continuar → boas-vindas enviadas.' } }).catch(() => {})
+        return { ...base, reply: null, aiHandled: true }
+      }
+      if (resp === 'nao') {
+        await simularDigitacao(dz.TEXTO_SEM_INTERESSE)
+        await dispatchOutbound(conversation.id, dz.TEXTO_SEM_INTERESSE, undefined, 'ai')
+        await prisma.scheduledAction.updateMany({ where: { leadId: lead.id, done: false }, data: { done: true } })
+        const adq = await prisma.stage.findFirst({ where: { pipelineId: lead.pipelineId, name: { contains: 'adquiridos', mode: 'insensitive' } } })
+        if (adq) await prisma.lead.update({ where: { id: lead.id }, data: { stageId: adq.id } })
+        await prisma.note.create({ data: { leadId: lead.id, type: 'system', content: '🤔 Cliente confirmou que NÃO tem interesse → despedida leve, movido para Leads adquiridos.' } }).catch(() => {})
+        return { ...base, reply: null, aiHandled: true }
+      }
+      // outra coisa (ex.: já mandou o consumo) → segue o atendimento normal
+    } else {
+      const jaRespondemosDz = await prisma.message.count({ where: { conversationId: conversation.id, direction: 'outbound' } })
+      if ((jaRespondemosDz === 0 || isMetaAdEntry) && dz.sinalizaDesinteresse(text)) {
+        const msgQ = dz.textoPerguntaContinuar(saudacaoAgora(), contact.name)
+        await simularDigitacao(msgQ)
+        await dispatchOutbound(conversation.id, msgQ, undefined, 'ai')
+        const cfQ = { ...cfDz, perguntouContinuar: new Date().toISOString(), ...(isNewLead && stageAuto ? { entrarEtapaDepois: true } : {}) }
+        await prisma.lead.update({ where: { id: lead.id }, data: { customFields: cfQ as object } })
+        // dono, 02/12/2026: "se não falar nada e se for negativa a mensagem já envia para leads adquiridos"
+        await prisma.scheduledAction.updateMany({ where: { leadId: lead.id, done: false }, data: { done: true } })   // nada de ebook/cobrança antes de ele confirmar
+        await prisma.scheduledAction.create({ data: { leadId: lead.id, conversationId: conversation.id, stageId: lead.stageId, type: 'continuar_sem_resposta', payload: {} as object, runAt: new Date(Date.now() + 3 * 60 * 60 * 1000) } })
+        await prisma.note.create({ data: { leadId: lead.id, type: 'system', content: '🤔 Chegada confusa (pediu informação e disse que não tem interesse) → perguntamos se quer continuar. Sem resposta em 3 h → Leads adquiridos.' } }).catch(() => {})
+        return { ...base, reply: null, aiHandled: true }
+      }
+    }
+  }
+
   // 4.39) Lead NOVO numa etapa com automação → dispara o fluxo da etapa (ex: Chegada)
   if (isNewLead && stageAuto) {
     const { enterStage } = await import('./flow')

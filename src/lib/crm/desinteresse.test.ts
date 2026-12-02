@@ -18,3 +18,15 @@ describe('desinteresse logo na chegada (dono, 02/12/2026: Rubens)', () => {
     expect(semTextoDoAnuncio('Olá! Posso ter mais informações sobre isso? Não tenho interesse.')).toBe('nao tenho interesse.')
   })
 })
+
+describe('pergunta "quer continuar?" (dono, 02/12/2026)', () => {
+  it('lê sim / não / outra coisa', async () => {
+    const { respostaContinuar } = await import('./desinteresse')
+    expect(respostaContinuar('Sim')).toBe('sim')
+    expect(respostaContinuar('quero sim, pode mandar')).toBe('sim')
+    expect(respostaContinuar('Não')).toBe('nao')
+    expect(respostaContinuar('não, foi sem querer')).toBe('nao')
+    expect(respostaContinuar('foi engano')).toBe('nao')
+    expect(respostaContinuar('minha conta é 300 reais')).toBe(null)
+  })
+})
