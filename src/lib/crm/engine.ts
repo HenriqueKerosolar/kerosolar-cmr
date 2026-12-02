@@ -658,13 +658,20 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
     }
   }
 
+  // 🏭 Fornecedor/empresa oferecendo produto ou parceria (dono, 02/12/2026, "Água Solar": "antes de mandar a boas-vindas
+  //    leia o que recebeu"). Os atalhos por palavra (bateria/off-grid, ampliação) ficam de fora: a IA lê a mensagem
+  //    inteira e responde ao assunto (regra de vendedor/fornecedor do prompt → etapa Profissionais).
+  const { ehOfertaComercial } = await import('./profissional')
+  const ofertaComercial = ehOfertaComercial(text)
+  if (ofertaComercial) console.log('[engine] mensagem parece oferta comercial → sem atalhos, a IA lê o contexto')
+
   // ➕ AMPLIAÇÃO (cliente JÁ TEM sistema e quer mais placas) — regra do dono (18/11/2026): NÃO manda
   //    orçamento automático; pergunta o kit instalado (inversor e placas) e pede orçamento antigo / nota
   //    fiscal / projeto. Depois passa para o consultor (IA desligada, prioridade, tarefa).
   if (aiOn && !isSimulator) {
     const cfAmp = (lead.customFields as Record<string, unknown> | null) ?? {}
     const { ehAmpliacao, textoAmpliacao } = await import('./ampliacao')
-    if (!cfAmp.ampliacao && ehAmpliacao(text)) {
+    if (!cfAmp.ampliacao && ehAmpliacao(text) && !ofertaComercial) {
       const msgAmp = textoAmpliacao(saudacaoAgora())
       const { dispatchOutbound } = await import('./flow')
       await simularDigitacao(msgAmp)
@@ -685,7 +692,7 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
   if (aiOn && !isSimulator) {
     const cfBat = (lead.customFields as Record<string, unknown> | null) ?? {}
     const { pedeSistemaComBateria, textoBateria } = await import('./bateria-pedido')
-    if (!cfBat.bateriaPerguntada && pedeSistemaComBateria(text)) {
+    if (!cfBat.bateriaPerguntada && pedeSistemaComBateria(text) && !ofertaComercial) {
       const { extrairConsumo } = await import('./solar-calc')
       const cb = extrairConsumo(text)
       const jaMandouDados = !!input.imageBase64 || !!input.pdfBase64 || !!input.pdfText || cb.kwh != null || cb.reais != null

@@ -19,6 +19,31 @@ export function ehProfissionalOferecendoTrabalho(texto: string): boolean {
   return false
 }
 
+/**
+ * 🏭 Empresa/fornecedor oferecendo PRODUTO ou PARCERIA (dono, 02/12/2026, "Água Solar": "quando aparecer algum cliente
+ * rural precisando de bombeamento off-grid conte com a gente... preço de importador... siga a gente"). Não é cliente:
+ * os atalhos por palavra (bateria/off-grid, ampliação) NÃO podem responder — a IA lê a mensagem inteira e trata como
+ * oferta (etapa Profissionais). Precisa de 2 sinais para não pegar cliente que só cita uma palavra.
+ */
+export function ehOfertaComercial(texto: string): boolean {
+  const t = sem(texto)
+  if (!t.trim()) return false
+  const sinais = [
+    /\bconte com (a gente|agente|nos|nossa equipe)\b/,
+    /\b(trabalhamos|trabalhamos com|atuamos|somos (uma )?(empresa|distribuidora|importadora|fabricante|representante))\b/,
+    /\b(importador\w*|distribuid\w*|fornecedor\w*|fabricante\w*|revend\w*|atacad\w*|representante\w*)\b/,
+    /\bparceri\w*\b/,
+    /\bpronta entrega\b/,
+    /\b(cliente seu|seus clientes|algum cliente|cliente de voces|clientes de voces|para (o )?seu cliente)\b/,
+    /\b(cotar|cotacao) (para|pra) (algum |o )?(cliente|voces)\b/,
+    /\b(siga|sigam|segue|seguir) (a gente|agente|nossa pagina|nosso perfil|-nos)\b|\bnos siga\b/,
+    /\b(nossos|nossas) (produtos|solucoes|equipamentos|servicos|linha)\b|\blinha (de produtos|apollo)\b/,
+    /\bvi (seus|os seus|o seu) (projetos|trabalhos|perfil)\b/,
+    /\b(damos|oferecemos|prestamos) (suporte|consultoria|servico)\b/,
+  ]
+  return sinais.filter((r) => r.test(t)).length >= 2
+}
+
 export function textoProfissional(saudacao: string): string {
   return `${saudacao}! Obrigada pelo contato e pelo interesse em trabalhar com a KeroSolar 😊 Seu contato foi salvo e vai ficar no nosso cadastro de profissionais. Quando surgir uma oportunidade, a nossa equipe entra em contato com você. Abraço! 👋`
 }
