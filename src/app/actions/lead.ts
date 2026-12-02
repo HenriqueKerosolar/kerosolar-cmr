@@ -148,6 +148,8 @@ export async function sendManualMessage(leadId: string, text: string, media?: { 
         const { comandoEnviaOrcamento } = await import('@/lib/crm/belenus/orcamento-cmd')
         const r = await comandoEnviaOrcamento(leadId, text, session.userId)
         if (r.tratado) {
+          const { marcarComandoEnviado } = await import('@/lib/crm/flow')
+          await marcarComandoEnviado(leadId)
           revalidatePath(`/leads/${leadId}`)
           return { belenus: r.texto }
         }

@@ -548,6 +548,18 @@ export async function iniciarSaudacaoManual(leadId: string, conversationId: stri
  * etapa e tanto pelo CRM quanto pelo app do WhatsApp. Aceita kwh/kw/k.
  * Retorna true se reconheceu e tratou o comando (aí NÃO se deve enviar/registrar o texto literal).
  */
+/**
+ * 🤖 Marca no lead que a última mensagem do operador saiu de um COMANDO ("faz", "simula", "envia orçamento"). A pausa
+ * de 3 min da IA (engine.ts: operador atendendo) não conta essas mensagens — dono, 02/12/2026: o "faz" mandou o
+ * orçamento da Jane e a IA ficou calada nas perguntas seguintes ("quantas placas?", "telha brasilite pode?").
+ */
+export async function marcarComandoEnviado(leadId: string): Promise<void> {
+  const l = await prisma.lead.findUnique({ where: { id: leadId }, select: { customFields: true } }).catch(() => null)
+  if (!l) return
+  const cf = (l.customFields as Record<string, unknown> | null) ?? {}
+  await prisma.lead.update({ where: { id: leadId }, data: { customFields: { ...cf, comandoEnviadoEm: new Date().toISOString() } as object } }).catch(() => {})
+}
+
 export async function comandoIndicacaoKwh(leadId: string, conversationId: string, text: string, userId?: string): Promise<boolean> {
   // Só quando a mensagem INTEIRA é "faz XXXX" (comando-indicacao.ts, regra do dono 16/11/2026) — qualquer
   // outra frase com kWh vai como texto normal (incidente: orçamento enviado sem ninguém pedir).
@@ -562,6 +574,7 @@ export async function comandoIndicacaoKwh(leadId: string, conversationId: string
     const msg = sim.tipo === 'cartao' ? sc.simulacaoCartaoTexto(sim.valor) : sc.simulacaoFinanciamentoTexto(sim.valor)
     await dispatchOutbound(conversationId, msg, undefined, 'human', userId, true)
     await prisma.lead.update({ where: { id: leadId }, data: { lastMessageAt: new Date() } }).catch(() => {})
+    await marcarComandoEnviado(leadId)
     await prisma.note.create({ data: { leadId, type: 'system', content: `Operador pediu simulação de ${sim.tipo === 'cartao' ? 'cartão (2x a 24x)' : 'financiamento'} de R$ ${sim.valor.toLocaleString('pt-BR')} → enviada.` } }).catch(() => {})
     return true
   }
@@ -640,6 +653,7 @@ export async function comandoIndicacaoKwh(leadId: string, conversationId: string
   // coisa ele deveria ter feito"): sem trava de repetição, sem adiar por horário, com IA em manual ou não.
   if (pdf) { const { enviarDocumentoDepois } = await import('./belenus/auto'); await enviarDocumentoDepois(pdf) }
   else await dispatchOutbound(conversationId, orcamentoTexto(solar), undefined, 'human', userId, true)
+  await marcarComandoEnviado(leadId)
   await prisma.note.create({ data: { leadId, type: 'system', content: `Operador pediu orçamento ("faz") por ${kwh} → orçamento enviado (sistema R$ ${solar.valorSistema.toLocaleString('pt-BR')}).${notaBelenus}` } }).catch(() => {})
   // Enviou orçamento → move pra etapa "Recebeu orçamento automático" (se ainda não estiver lá).
   const alvo = await prisma.stage.findFirst({ where: { name: { contains: 'Recebeu orçamento autom', mode: 'insensitive' } } })

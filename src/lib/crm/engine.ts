@@ -587,17 +587,20 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
     }
   }
 
-  // 🕑 Operador respondendo manualmente? A IA AGUARDA 30 min de inatividade dele antes de
+  // 🕑 Operador respondendo manualmente? A IA AGUARDA 3 min de inatividade dele (dono, 02/12/2026: "30 minutos é muito grande deixa 3 minutos") antes de
   //    voltar a responder (cada mensagem do operador reinicia o tempo). Vale tanto p/ respostas
   //    pelo CRM quanto pelo app do WhatsApp (ambas ficam como outbound 'human'). A mensagem do
   //    cliente já foi salva acima — só não acionamos nenhuma resposta automática agora.
   {
-    const MS_INATIVIDADE = 30 * 60 * 1000
+    const MS_INATIVIDADE = 3 * 60 * 1000
     const ultimaHumana = await prisma.message.findFirst({
       where: { conversationId: conversation.id, direction: 'outbound', senderType: 'human' },
       orderBy: { createdAt: 'desc' }, select: { createdAt: true },
     })
-    if (ultimaHumana && Date.now() - new Date(ultimaHumana.createdAt).getTime() < MS_INATIVIDADE) {
+    // mensagem que saiu de um COMANDO ("faz", "simula", "envia orçamento") não é o operador conversando → não pausa
+    const cmdEm = Date.parse(String(((lead.customFields as Record<string, unknown> | null) ?? {}).comandoEnviadoEm ?? ''))
+    const veioDeComando = !!ultimaHumana && Number.isFinite(cmdEm) && new Date(ultimaHumana.createdAt).getTime() <= cmdEm
+    if (ultimaHumana && !veioDeComando && Date.now() - new Date(ultimaHumana.createdAt).getTime() < MS_INATIVIDADE) {
       // EXCEÇÃO: se o cliente mandou o que GERA ORÇAMENTO (consumo em kWh, valor da conta, ou
       //   foto da conta), a IA libera o orçamento mesmo na pausa. Conversa comum continua aguardando.
       const { extrairConsumo, extrairVariosValores } = await import('./solar-calc')
@@ -605,10 +608,10 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
       const gatilhoOrcamento = !!input.imageBase64 || !!input.pdfBase64 || !!input.pdfText || c.kwh != null || c.reais != null
         || !!extrairVariosValores(text)
       if (!gatilhoOrcamento) {
-        console.log('[engine] operador ativo (<30min) → IA aguarda')
+        console.log('[engine] operador ativo (<3min) → IA aguarda')
         return base
       }
-      console.log('[engine] operador ativo (<30min), mas cliente informou consumo → libera o orçamento')
+      console.log('[engine] operador ativo (<3min), mas cliente informou consumo → libera o orçamento')
     }
   }
 
