@@ -206,7 +206,13 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
     release = await pegarLock(key)
   }
   try {
-    const r = await ingestMessageInner(input, pausar)
+    const desde = new Date(Date.now() - 1000)
+    let r = await ingestMessageInner(input, pausar)
+    // 🌐 cliente de outro idioma: o texto pronto do motor também sai na língua dele (dono, 03/12/2026)
+    if (r?.conversationId && input.channel !== 'simulator') {
+      const { traduzirResultadoDoMotor } = await import('./idioma')
+      r = await traduzirResultadoDoMotor(r, desde)
+    }
     // 🌐 tradução em português das mensagens desta rodada (só em conversa de cliente de outro idioma), sem atrasar a resposta
     if (r?.conversationId) void import('./idioma').then((m) => new Promise((ok) => setTimeout(ok, 4000)).then(() => m.traduzirParaOperador(r.conversationId))).catch(() => {})
     return r

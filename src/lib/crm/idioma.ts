@@ -86,3 +86,29 @@ export async function traduzirParaOperador(conversationId: string): Promise<void
     }
   } catch (e) { console.error('[idioma] tradução para o operador falhou:', e instanceof Error ? e.message : e) }
 }
+
+/**
+ * Respostas do MOTOR (texto pronto gravado pelo engine e enviado pelo chamador: webhook, ponte do Direct, resposta
+ * garantida) para cliente de outro idioma: traduz reply/followUp/followUps e troca o texto gravado no banco (com o
+ * original em português na tradução do operador). Mensagem que a IA já escreveu na língua dele passa igual.
+ */
+export async function traduzirResultadoDoMotor<R extends { conversationId: string; reply: string | null; followUp?: string | null; followUps?: string[] }>(r: R, desde: Date): Promise<R> {
+  try {
+    if (!r?.conversationId || !(await idiomaDaConversa(r.conversationId))) return r
+    const trocar = async (orig: string | null | undefined): Promise<string | null | undefined> => {
+      if (!orig?.trim()) return orig
+      const t = await textoParaEnviar(r.conversationId, orig)
+      if (!t.traducao) return orig
+      await prisma.message.updateMany({
+        where: { conversationId: r.conversationId, direction: 'outbound', content: orig, createdAt: { gte: desde } },
+        data: { content: t.texto, translation: orig },
+      }).catch(() => {})
+      return t.texto
+    }
+    const out = { ...r }
+    out.reply = (await trocar(r.reply)) ?? null
+    if (r.followUp !== undefined) out.followUp = (await trocar(r.followUp)) ?? null
+    if (r.followUps?.length) out.followUps = await Promise.all(r.followUps.map(async (f) => (await trocar(f)) ?? f))
+    return out
+  } catch { return r }
+}
