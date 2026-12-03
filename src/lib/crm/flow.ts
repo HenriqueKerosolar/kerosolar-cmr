@@ -204,6 +204,15 @@ export async function dispatchOutbound(
     }
   }
 
+  // 🌐 Cliente de outro idioma (dono, 03/12/2026): sai traduzido para a língua dele; o original em português fica
+  //    na tela do operador. Documento fica de fora (a legenda vira o nome do arquivo).
+  let traducao: string | null = null
+  if (text && media?.type !== 'document') {
+    const { textoParaEnviar } = await import('./idioma')
+    const t = await textoParaEnviar(conversationId, text).catch(() => ({ texto: text, traducao: null }))
+    text = t.texto; traducao = t.traducao
+  }
+
   const createdMsg = await prisma.message.create({
     data: {
       conversationId,
@@ -211,6 +220,7 @@ export async function dispatchOutbound(
       senderType,
       senderUserId: senderUserId ?? null,
       content: text || (media ? '[mídia]' : ''),
+      ...(traducao ? { translation: traducao } : {}),
       mediaUrl: media?.url ?? null,
       mediaType: media?.type ?? null,
     },

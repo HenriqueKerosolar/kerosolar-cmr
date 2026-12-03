@@ -261,6 +261,12 @@ APROVEITAMENTO DA GERAÇÃO EXTRA (incluir SOMENTE no caso do kit de entrada / c
       `Aplique a regra de ligação acima usando estes dados.`
   }
 
+  // 🌐 Idioma do cliente (dono, 03/12/2026): responde na língua em que ele escreve
+  system += `
+
+## IDIOMA
+Responda SEMPRE no mesmo idioma em que o cliente escreveu a última mensagem (espanhol → espanhol, inglês → inglês, português → português). Valores continuam em R$. O operador vê a tradução em português na tela, você não precisa traduzir para ele.`
+
   // ── Atendimento pós-venda: Já é cliente ──────────────────────────────────────
   system += `\n\n## ATENDIMENTO PÓS-VENDA — JÁ É CLIENTE
 

@@ -206,7 +206,10 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
     release = await pegarLock(key)
   }
   try {
-    return await ingestMessageInner(input, pausar)
+    const r = await ingestMessageInner(input, pausar)
+    // 🌐 tradução em português das mensagens desta rodada (só em conversa de cliente de outro idioma), sem atrasar a resposta
+    if (r?.conversationId) void import('./idioma').then((m) => new Promise((ok) => setTimeout(ok, 4000)).then(() => m.traduzirParaOperador(r.conversationId))).catch(() => {})
+    return r
   } finally {
     release()
   }
@@ -389,6 +392,12 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
       ...(input.sentAt ? { createdAt: input.sentAt } : {}),
     },
   })
+  // 🌐 Idioma do cliente (dono, 03/12/2026): espanhol/inglês fica marcado no lead → a IA responde nessa língua e o
+  //    CRM mostra a tradução em português para o operador (idioma.ts)
+  if (!isSimulator && text.trim()) {
+    const { registrarIdiomaDaEntrada } = await import('./idioma')
+    await registrarIdiomaDaEntrada(lead.id, text).catch(() => null)
+  }
   // Cliente escreveu → reabre a conversa no Inbox (zera o "fechado pelo operador")
   await prisma.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: now, resolvedAt: null } })
   await prisma.lead.update({ where: { id: lead.id }, data: { lastMessageAt: now } })

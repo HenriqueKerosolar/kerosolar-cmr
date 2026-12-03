@@ -154,7 +154,7 @@ import { lerValorBRL } from '@/lib/crm/valor-brl'
 import { QuickReplies } from '@/components/quick-replies'
 import { ehVersaoVelha, recarregarPorVersaoVelha, pegarRascunho } from '@/lib/versao-velha'
 
-type Msg = { id: string; direction: string; senderType: string; content: string; mediaUrl: string | null; mediaType: string | null; createdAt: string; externalId?: string | null; deliveredAt?: string | null; readAt?: string | null; failedReason?: string | null }
+type Msg = { id: string; direction: string; senderType: string; content: string; mediaUrl: string | null; mediaType: string | null; createdAt: string; externalId?: string | null; deliveredAt?: string | null; readAt?: string | null; failedReason?: string | null; translation?: string | null }
 
 // Data e hora no horário de Brasília (DD/MM/AAAA HH:mm)
 /** Texto que deve passar pela correção automática? Comandos do operador e coisas curtas saem intactos. */
@@ -574,6 +574,12 @@ export function LeadCardClient({ lead }: { lead: Lead }) {
                     )
                   })()}
                   <WhatsAppText text={m.content} />
+                  {m.translation && (
+                    <div className={`mt-1.5 pt-1.5 border-t text-[13px] italic ${isIn ? 'border-[--border] text-[--muted-foreground]' : 'border-white/30 opacity-90'}`}
+                      title="Tradução em português (só você vê)">
+                      🌐 <WhatsAppText text={m.translation} />
+                    </div>
+                  )}
                   <div className={`text-[10px] mt-1 flex items-center justify-end gap-1 ${isIn ? 'text-[--muted-foreground]' : 'opacity-70'}`}>
                     <span>{horaBrasilia(m.createdAt)}</span>
                     {msgTick(m)}
