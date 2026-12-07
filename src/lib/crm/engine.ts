@@ -398,6 +398,17 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
       ...(input.sentAt ? { createdAt: input.sentAt } : {}),
     },
   })
+  // 🚫 Contato BLOQUEADO pelo operador (dono, 07/12/2026: "opção de bloqueio de quem fica me passando mensagem fora
+  //    de nosso propósito"). No WhatsApp o webhook já descarta pela Block list; no Instagram/Facebook (sem lista por
+  //    número) a mensagem fica guardada como lida, a conversa continua fechada e nada responde nem avisa.
+  if (!isSimulator && ((lead.customFields as Record<string, unknown> | null) ?? {}).bloqueado) {
+    await prisma.message.update({ where: { id: msgRecebida.id }, data: { isRead: true } }).catch(() => {})
+    return {
+      contactId: contact.id, conversationId: conversation.id, leadId: lead.id,
+      reply: null, aiHandled: true, handoff: false,
+      stage: pipeline.stages.find((s) => s.id === lead!.stageId)?.name ?? firstStage.name,
+    }
+  }
   // 🌐 Idioma do cliente (dono, 03/12/2026): espanhol/inglês fica marcado no lead → a IA responde nessa língua e o
   //    CRM mostra a tradução em português para o operador (idioma.ts)
   if (!isSimulator && text.trim()) {

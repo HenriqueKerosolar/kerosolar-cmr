@@ -253,6 +253,42 @@ export async function moveLeadStage(leadId: string, stageId: string) {
   revalidatePath('/leads')
 }
 
+/**
+ * 🚫 Bloquear contato (dono, 07/12/2026): quem fica mandando mensagem fora do propósito (correntes, "bom dia", spam).
+ * WhatsApp → número na Block list (o webhook ignora tudo dele). Instagram/Facebook → marca o lead (o motor guarda como
+ * lida e não responde). Nos dois: IA desligada, automações canceladas, conversa fechada. Desbloquear desfaz.
+ */
+export async function bloquearContato(leadId: string, bloquear: boolean) {
+  await verifySession()
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, include: { contact: true, conversations: { orderBy: { lastMessageAt: 'desc' } } } })
+  if (!lead) return
+  const { addNaLista, removeDaLista } = await import('@/lib/crm/lists')
+  const numeros = new Set<string>()
+  for (const v of [lead.contact?.whatsappId, lead.contact?.phone, ...lead.conversations.filter((c) => c.channel === 'whatsapp').map((c) => c.externalId)]) {
+    const n = (v ?? '').split('@')[0].replace(/\D/g, '')
+    if (n.length >= 10) numeros.add(n)
+  }
+  const cf = (lead.customFields as Record<string, unknown> | null) ?? {}
+  if (bloquear) {
+    for (const n of numeros) await addNaLista(n, 'no_receive', 'Bloqueado pelo atendente: mensagens fora do propósito.')
+    await prisma.scheduledAction.updateMany({ where: { leadId, done: false }, data: { done: true } })
+    await prisma.lead.update({ where: { id: leadId }, data: { aiEnabled: false, humanOnly: true, customFields: { ...cf, bloqueado: true } as object } })
+    for (const c of lead.conversations) {
+      await prisma.conversation.update({ where: { id: c.id }, data: { aiEnabled: false, resolvedAt: new Date() } })
+      await prisma.message.updateMany({ where: { conversationId: c.id, direction: 'inbound', isRead: false }, data: { isRead: true } })
+    }
+    await prisma.note.create({ data: { leadId, type: 'system', content: '🚫 Contato bloqueado pelo atendente — as mensagens dele são ignoradas (não entram no Inbox, a IA não responde e nada é enviado).' } })
+  } else {
+    for (const n of numeros) await removeDaLista(n, 'no_receive')
+    const { bloqueado: _b, ...resto } = cf
+    await prisma.lead.update({ where: { id: leadId }, data: { customFields: resto as object } })
+    await prisma.note.create({ data: { leadId, type: 'system', content: '✅ Contato desbloqueado — as mensagens dele voltam a chegar (a IA continua desligada até você ligar).' } })
+  }
+  revalidatePath(`/leads/${leadId}`)
+  revalidatePath('/inbox')
+  revalidatePath('/listas')
+}
+
 /** Apaga o lead e tudo ligado a ele (conversas, mensagens, tarefas, notas, agendamentos). */
 export async function deleteLead(leadId: string) {
   await verifySession()

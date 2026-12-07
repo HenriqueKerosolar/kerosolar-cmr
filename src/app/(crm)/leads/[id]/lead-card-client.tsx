@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { WhatsAppText } from '@/components/whatsapp-text'
 import { useRouter } from 'next/navigation'
 import {
-  sendManualMessage, toggleLeadAi, moveLeadStage, updateLeadValue, addNote, addTask, completeTask, deleteLead, simulateClientMessage, encerrarConversa,
+  sendManualMessage, toggleLeadAi, moveLeadStage, updateLeadValue, addNote, addTask, completeTask, deleteLead, bloquearContato, simulateClientMessage, encerrarConversa,
   chamarOutroNumero, encaminharPropostaAction, buscarDestinosAction, enviarPropostaEmailAction,
 } from '@/app/actions/lead'
 
@@ -871,7 +871,21 @@ export function LeadCardClient({ lead }: { lead: Lead }) {
         </div>
 
         {/* Apagar lead */}
-        <div className="pt-2 border-t border-[--border]">
+        <div className="pt-2 border-t border-[--border] space-y-2">
+          {/* 🚫 Bloquear (dono, 07/12/2026): quem manda mensagem fora do propósito */}
+          {(lead.customFields ?? {}).bloqueado ? (
+            <button
+              onClick={() => { if (confirm('Desbloquear este contato? As mensagens dele voltam a chegar.')) run(() => bloquearContato(lead.id, false)) }}
+              className="w-full px-3 py-2 rounded-lg border border-[--border] text-sm font-medium hover:bg-[--muted]">
+              ✅ Desbloquear contato
+            </button>
+          ) : (
+            <button
+              onClick={() => { if (confirm(`Bloquear "${lead.title}"? As mensagens dele passam a ser ignoradas: não entram no Inbox, a IA não responde e nada é enviado. Dá para desbloquear depois.`)) run(() => bloquearContato(lead.id, true)) }}
+              className="w-full px-3 py-2 rounded-lg border border-orange-300 dark:border-orange-900/50 text-orange-700 dark:text-orange-400 text-sm font-medium hover:bg-orange-50 dark:hover:bg-orange-950/30">
+              🚫 Bloquear contato (fora do nosso propósito)
+            </button>
+          )}
           <button
             onClick={() => {
               if (deleting) return
