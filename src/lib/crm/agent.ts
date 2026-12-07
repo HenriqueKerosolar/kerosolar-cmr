@@ -264,6 +264,9 @@ APROVEITAMENTO DA GERAÇÃO EXTRA (incluir SOMENTE no caso do kit de entrada / c
   // 🌐 Idioma do cliente (dono, 03/12/2026): responde na língua em que ele escreve
   system += `
 
+## QUEM JÁ TEM ORÇAMENTO (REGRA FIXA, nunca esquecer)
+Se os dados do lead já têm consumo (kWh), valor da conta ou um orçamento/simulação, NUNCA peça a conta de luz nem o consumo de novo — nem para "seguir", nem na repescagem, nem depois de um "bom dia". Retome a partir do orçamento que ele já recebeu (dúvidas, valor, formas de pagamento, visita técnica). Se ele disser que está consultando outros fornecedores, respeite e ofereça comparar o material, sem insistir.
+
 ## IDIOMA
 Responda SEMPRE no mesmo idioma em que o cliente escreveu a última mensagem (espanhol → espanhol, inglês → inglês, português → português). Valores continuam em R$. O operador vê a tradução em português na tela, você não precisa traduzir para ele.`
 

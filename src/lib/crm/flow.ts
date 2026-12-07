@@ -166,6 +166,20 @@ export async function dispatchOutbound(
       return
     }
 
+    // 🧾 REGRA FIXA (dono, 07/12/2026: "isso tem que ser regra fixa. Não pode ser esquecida de forma alguma"): mensagem
+    //    AUTOMÁTICA (IA, etapa, follow-up, repescagem — qualquer origem) NUNCA pede conta de luz / consumo a quem já
+    //    mandou os dados ou já recebeu orçamento. Aqui é o envio central: tudo passa. Só o operador (human) escapa.
+    if (text && conv.leadId && media?.type !== 'document') {
+      const { pedeContaDeLuz, TEXTO_JA_TEM_ORCAMENTO, leadJaTemDados } = await import('./ja-tem-orcamento')
+      if (pedeContaDeLuz(text)) {
+        const ld = await prisma.lead.findUnique({ where: { id: conv.leadId }, select: { customFields: true } })
+        if (leadJaTemDados(ld?.customFields)) {
+          console.warn('[flow dispatch] pedido de conta de luz para quem já tem dados/orçamento — trocado:', text.slice(0, 60))
+          text = TEXTO_JA_TEM_ORCAMENTO(conv.contact?.name)
+        }
+      }
+    }
+
     // Documento: a legenda vira o NOME do arquivo no WhatsApp — não mexe (19/11/2026: o ebook chegou como
     // "Boa tarde! Guia Anti-Cilada Solar - KeroSolar.pdf").
     if (text && media?.type !== 'document') {

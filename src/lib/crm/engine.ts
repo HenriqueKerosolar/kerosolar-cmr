@@ -2198,6 +2198,18 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
   // 🔁 NUNCA REPETIR A MESMA RESPOSTA: se a IA gerou exatamente o que já foi enviado há pouco,
   //    em vez de repetir pede para o cliente refazer a pergunta (regra do dono).
   //    (2026-11-12: compara com TODA a conversa e pega também resposta "quase igual", não só idêntica)
+  // 🧾 NUNCA pedir conta de luz/kWh de quem JÁ TEM os dados ou orçamento (dono, 07/12/2026 — Antonio: tinha orçamento
+  //    de 6,8 kWp, mandou "Bom dia!!!" na repescagem e a IA pediu a conta de novo). Troca o pedido por uma retomada
+  //    do orçamento que ele já recebeu.
+  if (!presentBudget && outboundText) {
+    const cfD = (lead.customFields as Record<string, unknown> | null) ?? {}
+    const { pedeContaDeLuz, TEXTO_JA_TEM_ORCAMENTO, leadJaTemDados } = await import('./ja-tem-orcamento')
+    const jaTemDados = leadJaTemDados(cfD)
+    if (jaTemDados && pedeContaDeLuz(outboundText)) {
+      console.log('[engine] IA ia pedir a conta de quem já tem dados/orçamento — trocado pela retomada do orçamento')
+      outboundText = TEXTO_JA_TEM_ORCAMENTO(contact.name)
+    }
+  }
   if (!presentBudget && !reenviarMesmo && outboundText) {
     const ult = await prisma.message.findMany({ where: { conversationId: conversation.id, direction: 'outbound' }, orderBy: { createdAt: 'desc' }, take: 40, select: { content: true } })
     const { repeteAlguma } = await import('./repeticao')
@@ -2205,7 +2217,9 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
     if (repeteAlguma(outboundText, anteriores)) {
       // A IA ia repetir o PEDIDO DE DADOS (conta de luz / kWh) — o cliente ainda não mandou. "Não entendi" aí não
       // faz sentido (ex.: cliente disse "Continuar"): usa uma forma curta e diferente de pedir, que não repete.
-      const pedeDados = /conta de luz|kwh|consumo|valor (m[eé]dio )?da conta/i.test(outboundText)
+      const cfR = (lead.customFields as Record<string, unknown> | null) ?? {}
+      const temDados = cfR.consumoKwh != null || cfR.billValue != null || !!cfR.solar || !!cfR.orcamentoBelenus
+      const pedeDados = !temDados && /conta de luz|kwh|consumo|valor (m[eé]dio )?da conta/i.test(outboundText)
       const variantes = [
         'Perfeito! 😊 Pra eu seguir, me manda a *foto da conta de luz* ou me diz o *consumo em kWh*.',
         'Combinado! Assim que você me mandar a conta de luz (foto ou PDF) — ou o consumo em kWh — eu já te passo o orçamento 😊',
