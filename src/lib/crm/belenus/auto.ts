@@ -137,11 +137,11 @@ export async function orcamentoBelenusAuto(p: {
 export type DocumentoDepois = { leadId: string; conversationId: string; arquivo: string; nome: string; caption: string; textoReserva?: string }
 
 /** Legenda curta do PDF. `solar` = orçamento já com o valor da Belenus (parcelas recalculadas). */
-export function legendaOrcamento(o: OrcamentoSalvo, solar?: { financiamento?: Array<{ parcela?: number }>; consumoKwh?: number } | null): string {
+export function legendaOrcamento(o: OrcamentoSalvo, solar?: { financiamento?: Array<{ parcela?: number }>; consumoKwh?: number; baixoConsumo?: boolean } | null): string {
   const parcelas = (solar?.financiamento ?? []).map((f) => Number(f.parcela)).filter((p) => p > 0)
   const menor = parcelas.length ? Math.min(...parcelas) : null
   // consumo abaixo de 300 kWh → kit mínimo + conversa sincera (dono, 01/12/2026)
-  const baixo = Number(solar?.consumoKwh) > 0 && Number(solar?.consumoKwh) < 300
+  const baixo = !!solar?.baixoConsumo || (Number(solar?.consumoKwh) > 0 && Number(solar?.consumoKwh) < 300)
   return [
     'Segue o seu orçamento da KeroSolar ☀️',
     '',
@@ -172,7 +172,7 @@ export async function enviarDocumentoDepois(d: DocumentoDepois | null | undefine
     let ultimoErro = ''
     for (const [i, espera] of [0, 3000, 8000].entries()) {
       if (espera) await new Promise((res) => setTimeout(res, espera))
-      const r = await enviarArquivoNaConversa({ leadId: d.leadId, conv, buffer, nome: d.nome, mime: 'application/pdf', caption: d.caption, copiaLocal: d.arquivo })
+      const r = await enviarArquivoNaConversa({ leadId: d.leadId, conv, buffer, nome: d.nome, mime: 'application/pdf', caption: d.caption, copiaLocal: d.arquivo, remetente: 'ai' })
       if (r.ok) { ultimoErro = ''; break }
       ultimoErro = r.erro
       console.error('[belenus auto] PDF tentativa %d/3 falhou: %s', i + 1, r.erro)

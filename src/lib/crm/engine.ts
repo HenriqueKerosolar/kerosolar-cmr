@@ -1411,6 +1411,14 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
     consumo = { ...consumo, reais: undefined }
   }
 
+  // 🎯 Atendimento (08/12/2026): cliente confirma que o 2º arquivo é de outro imóvel → orçamento do consumo guardado.
+  const filtro = await import('./filtro-atendimento')
+  const cfFiltro = (lead.customFields as Record<string, unknown> | null) ?? {}
+  let outroImovel = false
+  if (!consumo.kwh && !consumo.reais && !isPosSaleStage && typeof cfFiltro.contaPendenteKwh === 'number' && filtro.confirmaOutroImovel(text)) {
+    consumo = { kwh: cfFiltro.contaPendenteKwh }; outroImovel = true
+  }
+
   // Quando vêm os dois (kWh + valor real da fatura), usa kWh para o sistema
   let solar = consumo.kwh ? calcularSolarPorKwh(consumo.kwh)
             : consumo.reais ? calcularSolar(consumo.reais)
@@ -1478,7 +1486,9 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
         financiamento: taxas,
         menorParcela,
         paybackAnos: solar.economiaAnual > 0 ? Math.round((MINIMO_KIT_PRECO / solar.economiaAnual) * 10) / 10 : 0,
-        economiaImediata: Math.max(0, Math.round((solar.contaReais - menorParcela) * 100) / 100),
+        // 08/12/2026: compara a parcela com a conta REAL (com a do kit, dizia "parcela menor que a sua conta" a quem paga R$ 130)
+        economiaImediata: Math.max(0, Math.round(((consumo.reais ?? (consumoClienteKwh ?? 0) * 1.22) - menorParcela) * 100) / 100),
+        baixoConsumo: true,   // leva o aviso (antes se perdia: o kit tem 300 kWh)
       }
       // OBS: no kit mínimo NÃO sobrescrevemos a conta pela do cliente — usamos os números do
       // kit de 250 kWh (consistentes). Senão a economia ficaria MAIOR que a conta (ex.: conta
@@ -1820,6 +1830,11 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
   // (Simulação de cartão / financiamento / entrada é tratada no bloco unificado acima, que
   //  responde e retorna antes de chegar aqui.)
 
+  // 🎯 2º arquivo em poucos minutos → pergunta antes de dar outro preço.
+  const consumoReal = consumoClienteKwh ?? solar?.consumoKwh ?? null
+  const segundoArquivo = !!solar && contaNovaLida && !transformadorNovo && !acIntent && !!cf.solar
+    && filtro.chegouLogoDepois(cf.orcamentoEm, now)
+
   // Roteamento por NOME da etapa: a IA escolhe, com backup por palavra-chave (garantido)
   let routeName: string | null = result.routeToStage
   if (!routeName) {
@@ -1890,8 +1905,8 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
   // (PDF se houver; senão o texto) — não faz cotação nova.
   const reenviarMesmo = pedidoExplicitoKwh && !mudancaRelevante && !contaNovaLida && !transformadorNovo && !acIntent
     && !ehAmpliacaoLead && !result.handoff && !!(cf.solar as { valorSistema?: number } | undefined)?.valorSistema
-  const presentBudget = !!solar && (mudancaRelevante || contaNovaLida || transformadorNovo) && !acIntent
-    && !result.handoff && !ehAmpliacaoLead
+  const presentBudget = !!solar && (mudancaRelevante || contaNovaLida || transformadorNovo || outroImovel) && !acIntent
+    && !result.handoff && !ehAmpliacaoLead && !segundoArquivo
 
   // Quando a IA detecta pedido de humano, usa a mensagem PADRÃO de transferência
   // EXCEÇÃO: quando a IA já tem uma mensagem específica de contexto (pós-venda, financiamento etc.)
@@ -1938,7 +1953,10 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
           if (bel.ok) {
             const { solarComValorBelenus } = await import('./belenus/auto')
             // parcelas/payback/economia recalculadas pelo valor da Belenus; transformador só se a Belenus o incluiu
-            const sb = solarComValorBelenus(solar, bel.valorCliente, !!bel.resultado.transformador)
+            const recalculado = solarComValorBelenus(solar, bel.valorCliente, !!bel.resultado.transformador)
+            const sb = kitMinimo
+              ? { ...recalculado, baixoConsumo: true, economiaImediata: Math.max(0, Math.round(((consumo.reais ?? (consumoReal ?? 0) * 1.22) - recalculado.menorParcela) * 100) / 100) }
+              : recalculado
             solar = sb
             outboundText = orcamentoTexto(sb)
             merged.solar = { ...sb, kitMinimo }
@@ -1993,6 +2011,45 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
     }
   }
   let outboundSender: 'ai' | 'system' = 'ai'
+  if (segundoArquivo) {
+    const mesmo = !mudancaRelevante
+    outboundText = filtro.textoSegundoArquivo(mesmo)
+    // o orçamento já enviado continua valendo; o consumo novo espera o cliente confirmar
+    merged.solar = cf.solar
+    merged.consumoKwh = cf.consumoKwh
+    merged.billValue = cf.billValue
+    merged.contaPendenteKwh = mesmo ? null : consumoReal
+    delete leadUpdate.value
+    leadUpdate.customFields = merged as Prisma.InputJsonValue
+  }
+  if (presentBudget && solar) {
+    merged.orcamentoEm = now.toISOString()
+    merged.contaPendenteKwh = null
+    // conta real do cliente mesmo quando o orçamento é o do menor kit
+    if (kitMinimo && consumoReal) merged.billValue = Math.round(consumo.reais ?? consumoReal * 1.22)
+    leadUpdate.customFields = merged as Prisma.InputJsonValue
+  }
+  // 🔔 Contato bom → o dono liga hoje (uma vez por lead). Quem recebeu orçamento ganha data de retorno.
+  if (!isSimulator && !isPosSaleStage) {
+    const motivo = !cf.contatoBomAvisadoEm && !result.optOut && !result.lost
+      ? filtro.motivoContatoBom({ contaReais: consumo.reais ?? (consumoReal ? consumoReal * 1.22 : null), texto: text.split('\n\n[')[0] ?? text })
+      : null
+    if (motivo) {
+      merged.contatoBomAvisadoEm = now.toISOString()
+      leadUpdate.customFields = merged as Prisma.InputJsonValue
+      leadUpdate.highPriority = true
+      await prisma.task.create({ data: { leadId: lead.id, title: `📞 Ligar hoje: ${motivo}`, type: 'call', dueAt: now } })
+      const quem = contact.name || contact.phone || 'cliente'
+      const { enviarPush } = await import('./push')
+      enviarPush({ title: `📞 Ligar hoje — ${quem}`, body: motivo, url: `/leads/${lead.id}`, tag: `bom-${lead.id}`, attention: true }).catch(() => {})
+      const { notificarDono } = await import('./flow')
+      await notificarDono(`📞 *Ligar hoje*: ${quem} (${motivo}). Abra o CRM.`).catch(() => {})
+    }
+    if (presentBudget) {
+      const jaTem = await prisma.task.findFirst({ where: { leadId: lead.id, status: 'pending', title: { startsWith: '🔁 Retornar' } }, select: { id: true } })
+      if (!jaTem) await prisma.task.create({ data: { leadId: lead.id, title: '🔁 Retornar sobre o orçamento', type: 'call', dueAt: filtro.proximoRetorno(now) } })
+    }
+  }
   if (result.handoff) {
     // pedido para falar com o dono: mantém a resposta acolhedora da IA (já diz que avisou o responsável)
     // no modo "Henrique" também: a resposta dele ("vou verificar e te respondo em breve") é a que sai
@@ -2192,6 +2249,10 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
   }
 
   await prisma.lead.update({ where: { id: lead.id }, data: leadUpdate })
+  if (presentBudget && !isSimulator && !kitMinimo) {
+    const { qualificadoParaMeta } = await import('./qualificado-meta')
+    void qualificadoParaMeta(lead.id)
+  }
 
   // Regra do negócio: NUNCA "travar"/prometer ação futura ("um momento", "vou calcular").
   // O orçamento sai DIRETO, sem frase de espera — só simula a digitação proporcional ao texto.

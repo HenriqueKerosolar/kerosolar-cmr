@@ -31,6 +31,8 @@ export type EnvioArquivo = {
   caption?: string
   /** Arquivo já guardado no CRM (/api/uploads/...) — reaproveita em vez de gravar outra cópia. */
   copiaLocal?: string | null
+  /** Quem mandou: o PDF automático é da IA; sem informar, é do atendente. */
+  remetente?: 'ai' | 'human'
 }
 
 export type ResultadoEnvioArquivo = { ok: true; messageId: string } | { ok: false; erro: string; status: number }
@@ -62,7 +64,7 @@ export async function enviarArquivoNaConversa(a: EnvioArquivo): Promise<Resultad
     const nomeVisivel = nome || 'arquivo'
     const labelsIg: Record<TipoArquivo, string> = { image: '📷 Foto', audio: '🎤 Áudio', video: '🎬 Vídeo', document: `📎 ${nomeVisivel}` }
     const msg = await prisma.message.create({
-      data: { conversationId: conv.id, direction: 'outbound', senderType: 'human', senderUserId: a.userId ?? null, content: caption || labelsIg[kind], mediaUrl: copia, mediaType: kind },
+      data: { conversationId: conv.id, direction: 'outbound', senderType: a.remetente ?? 'human', senderUserId: a.userId ?? null, content: caption || labelsIg[kind], mediaUrl: copia, mediaType: kind },
     })
     await prisma.conversation.update({ where: { id: conv.id }, data: { lastMessageAt: new Date() } })
     await prisma.lead.update({ where: { id: leadId }, data: { lastMessageAt: new Date() } })
@@ -130,7 +132,7 @@ export async function enviarArquivoNaConversa(a: EnvioArquivo): Promise<Resultad
   const copiaLocal = await guardar()
   const createdMsg = await prisma.message.create({
     data: {
-      conversationId: conv.id, direction: 'outbound', senderType: 'human', senderUserId: a.userId ?? null,
+      conversationId: conv.id, direction: 'outbound', senderType: a.remetente ?? 'human', senderUserId: a.userId ?? null,
       content: caption || labels[kind], mediaUrl: copiaLocal ?? `${GRAPH}/${upData.id}`, mediaType: kind,
     },
   })

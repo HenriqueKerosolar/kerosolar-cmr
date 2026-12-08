@@ -13,10 +13,11 @@ export const TARIFA_KWH = 1.22            // R$ por kWh — usado p/ comunicar "
 export const MINIMO_KWH = 300             // dono, 01/12/2026: abaixo de 300 kWh vai sempre o kit mínimo (4 × 700 W + 1 micro = 2,8 kWp)
 export const MINIMO_KIT_KWH = 300         // menor kit que a Kerosolar oferece (300 kWh)
 /**
- * Aviso para consumo abaixo de 300 kWh (dono, 01/12/2026 — "o sistema solar só se justifica se você for precisar de
- * mais energia, como instalar um ar-condicionado; se não for mudar seu perfil de consumo, não vale o investimento").
+ * Aviso para consumo abaixo de 300 kWh (dono, 08/12/2026 — "manda sim o menor kit e avisa que como o consumo é menor
+ * do que ficaria viável ele pode compartilhar com outra unidade o que sobra e pode instalar pelo menos um ar
+ * condicionado para compensar aumentando assim seu conforto"). Substitui a versão de 01/12.
  */
-export const AVISO_CONSUMO_BAIXO = 'ℹ️ *Uma conversa sincera sobre o seu consumo:* hoje você usa menos de 300 kWh por mês, abaixo do que a gente recomenda para energia solar. Por isso o orçamento já vem com o nosso menor kit (2,8 kWp: 4 placas de 700 W com micro inversor). Ele vale a pena se você pretende *aumentar o consumo* — por exemplo, instalar um ar-condicionado, trocar o chuveiro ou o fogão por elétrico, ou se a família vai crescer. Se o seu consumo vai continuar como está, o investimento ainda não compensa, e eu prefiro te dizer isso agora 😊'
+export const AVISO_CONSUMO_BAIXO = 'ℹ️ *Sobre o seu consumo:* hoje você usa menos do que o nosso menor sistema gera (300 kWh por mês), então, do jeito atual, o investimento demora a se pagar. Para compensar, você pode:\n• *compartilhar o que sobrar* com outra unidade no seu nome, na mesma concessionária;\n• *instalar pelo menos um ar-condicionado*, ganhando conforto com a energia que sobraria.\n_A economia deste orçamento considera o uso de toda a energia gerada._'
 export const MINIMO_KIT_PRECO = 7670      // preço fixo do kit mínimo de 300 kWh (R$ 7.670,00)
 
 // 🔒 FAIXAS REALISTAS — trava de segurança contra valor absurdo (código de barras /
