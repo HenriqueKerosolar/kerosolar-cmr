@@ -253,6 +253,21 @@ export async function moveLeadStage(leadId: string, stageId: string) {
   revalidatePath('/leads')
 }
 
+/** Bloqueio no WhatsApp da empresa (todas as contas da Cloud API). Devolve o trecho da nota. */
+async function bloquearNoWhatsappDaEmpresa(numeros: Set<string>, bloquear: boolean): Promise<string> {
+  if (!numeros.size) return ''
+  const { bloquearNoWhatsapp } = await import('@/lib/crm/cloud-api')
+  const contas = await prisma.whatsappAccount.findMany({ where: { cloudPhoneNumberId: { not: null } }, select: { cloudPhoneNumberId: true } })
+  let ok = 0; const erros: string[] = []
+  for (const c of contas) for (const n of numeros) {
+    const r = await bloquearNoWhatsapp(c.cloudPhoneNumberId!, n, bloquear)
+    if (r.ok) ok++; else if (r.erro) erros.push(r.erro)
+  }
+  if (!bloquear) return ''
+  return ok ? ' Também BLOQUEADO no WhatsApp da empresa (não chega nem no celular).'
+    : ` ⚠️ O WhatsApp não aceitou bloquear agora (${erros[0] ?? 'sem conta da Cloud API'}) — a Meta só bloqueia quem escreveu nas últimas 24 h; na próxima mensagem dele o bloqueio no WhatsApp é feito sozinho.`
+}
+
 /**
  * 🚫 Bloquear contato (dono, 07/12/2026): quem fica mandando mensagem fora do propósito (correntes, "bom dia", spam).
  * WhatsApp → número na Block list (o webhook ignora tudo dele). Instagram/Facebook → marca o lead (o motor guarda como
@@ -271,15 +286,17 @@ export async function bloquearContato(leadId: string, bloquear: boolean) {
   const cf = (lead.customFields as Record<string, unknown> | null) ?? {}
   if (bloquear) {
     for (const n of numeros) await addNaLista(n, 'no_receive', 'Bloqueado pelo atendente: mensagens fora do propósito.')
+    const bloqueioWa = await bloquearNoWhatsappDaEmpresa(numeros, true)
     await prisma.scheduledAction.updateMany({ where: { leadId, done: false }, data: { done: true } })
     await prisma.lead.update({ where: { id: leadId }, data: { aiEnabled: false, humanOnly: true, customFields: { ...cf, bloqueado: true } as object } })
     for (const c of lead.conversations) {
       await prisma.conversation.update({ where: { id: c.id }, data: { aiEnabled: false, resolvedAt: new Date() } })
       await prisma.message.updateMany({ where: { conversationId: c.id, direction: 'inbound', isRead: false }, data: { isRead: true } })
     }
-    await prisma.note.create({ data: { leadId, type: 'system', content: '🚫 Contato bloqueado pelo atendente — as mensagens dele são ignoradas (não entram no Inbox, a IA não responde e nada é enviado).' } })
+    await prisma.note.create({ data: { leadId, type: 'system', content: '🚫 Contato bloqueado pelo atendente — as mensagens dele são ignoradas (não entram no Inbox, a IA não responde e nada é enviado).' + bloqueioWa } })
   } else {
     for (const n of numeros) await removeDaLista(n, 'no_receive')
+    await bloquearNoWhatsappDaEmpresa(numeros, false)
     const { bloqueado: _b, ...resto } = cf
     await prisma.lead.update({ where: { id: leadId }, data: { customFields: resto as object } })
     await prisma.note.create({ data: { leadId, type: 'system', content: '✅ Contato desbloqueado — as mensagens dele voltam a chegar (a IA continua desligada até você ligar).' } })

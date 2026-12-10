@@ -176,6 +176,12 @@ async function processarMensagem(m: WaMessage, account: { id: string; cloudPhone
   const { numeroNaLista } = await import('@/lib/crm/lists')
   if (await numeroNaLista(from, 'no_receive').catch(() => false)) {
     console.log('[wa cloud webhook] número na block list — mensagem ignorada')
+    // ele acabou de escrever → janela de 24 h aberta: bloqueia também no WhatsApp da empresa (não chega nem no celular)
+    if (account.cloudPhoneNumberId) {
+      const { bloquearNoWhatsapp } = await import('@/lib/crm/cloud-api')
+      const r = await bloquearNoWhatsapp(account.cloudPhoneNumberId, from, true)
+      console.log('[wa cloud webhook] bloqueio no WhatsApp da empresa: %s', r.ok ? 'ok' : r.erro)
+    }
     return
   }
 

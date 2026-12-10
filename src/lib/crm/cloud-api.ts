@@ -135,3 +135,25 @@ export async function downloadCloudMedia(mediaId: string): Promise<{ buffer: Buf
   }
   return null
 }
+
+/**
+ * 🚫 Bloqueia (ou desbloqueia) o número NO PRÓPRIO WHATSAPP da empresa (Cloud API "block_users"), não só no CRM —
+ * dono, 10/12/2026: "Não quero é continuar recebendo mensagem". A Meta só aceita bloquear quem mandou mensagem nas
+ * últimas 24 h; fora disso devolve erro (o número continua na Block list do CRM e é bloqueado na próxima mensagem).
+ */
+export async function bloquearNoWhatsapp(phoneNumberId: string, numero: string, bloquear: boolean): Promise<{ ok: boolean; erro?: string }> {
+  try {
+    const res = await fetch(`${GRAPH}/${phoneNumberId}/block_users`, {
+      method: bloquear ? 'POST' : 'DELETE',
+      headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', block_users: [{ user: `+${normalizar(numero)}` }] }),
+    })
+    const data = await res.json().catch(() => null)
+    const falhou = !res.ok || (Array.isArray(data?.block_users?.failed_users) && data.block_users.failed_users.length > 0)
+    if (falhou) {
+      const erro = data?.error?.message || data?.block_users?.failed_users?.[0]?.errors?.[0]?.message || `HTTP ${res.status}`
+      return { ok: false, erro: String(erro) }
+    }
+    return { ok: true }
+  } catch (e) { return { ok: false, erro: e instanceof Error ? e.message : String(e) } }
+}
