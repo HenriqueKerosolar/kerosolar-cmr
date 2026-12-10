@@ -21,6 +21,8 @@ let tools: Record<string, ToolHandler>
 const moves: { leadId: string; stageId: string; actorUserId: string; note: string }[] = []
 const sends: { conversationId: string; text: string; actorUserId: string }[] = []
 let sendOutcome: { failedReason: string | null } = { failedReason: null }
+let envioReal = true
+let seqEnvio = 0
 
 const read = (op: string, clientAccountId: unknown, runId = RUN) => tools[op]!({ clientAccountId }, { callId: `${runId}:tarefa:ctx:${op}` })
 const write = (op: string, input: Record<string, unknown>, key: string, client: unknown = CLIENTE) => tools[op]!({ clientAccountId: client, idempotencyKey: key, ...input }, { callId: key })
@@ -57,12 +59,12 @@ beforeAll(async () => {
     },
     sendMessage: async (x) => {
       sends.push(x)
-      const id = `msg-out-${sends.length}`
+      const id = `msg-out-${++seqEnvio}`
       await w.db.query(`INSERT INTO messages (id, "conversationId", direction, "senderType", "senderUserId", content, "failedReason") VALUES ($1, $2, 'outbound', 'human', $3, $4, $5)`, [id, x.conversationId, x.actorUserId, x.text, sendOutcome.failedReason])
       return { id, failedReason: sendOutcome.failedReason, delivered: !sendOutcome.failedReason }
     },
   }
-  tools = createAtendimentoTools(deps)
+  tools = createAtendimentoTools({ ...deps, realSendEnabled: () => envioReal })
   await registrarPedido(w.query, RUN)
   await registrarPedido(w.query, OUTRA)
 }, 60_000)
@@ -202,6 +204,33 @@ describe('efeito externo SÓ com a aprovação gravada na janela', () => {
     expect(moves).toHaveLength(1)
     // a outra execução também não usa a aprovação desta
     expect(await write('crm.lead.qualify', { target: 'lead-bloq', params: { etapa: 'Proposta' } }, `${OUTRA}:qualificacao:r0:0`)).toMatchObject({ ok: false, error: { code: 'approval_required' } })
+  })
+
+  it('envio real DESLIGADO (padrão de produção): recusa "simulado", nada sai e a aprovação continua valendo', async () => {
+    const params = { texto: 'Mensagem com o envio desligado' }
+    const key = `${RUN}:followup:r9:0`
+    await aprovar({ approvalId: 'agap_off', operation: 'crm.message.send', target: 'conv-1', params })
+    envioReal = false
+    try {
+      const r = await write('crm.message.send', { target: 'conv-1', params }, key)
+      expect(r).toMatchObject({ ok: false, simulated: true, error: { code: 'send_disabled', retryable: false } })
+      expect((r as { error: { message: string } }).error.message).toMatch(/^SIMULADO/)
+      // cliente errado continua sendo recusado como cliente desconhecido (o isolamento vem antes)
+      expect(await write('crm.message.send', { target: 'conv-1', params }, key, 'outro-cliente')).toMatchObject({ ok: false, error: { code: 'unknown_client' } })
+      // sem a dependência (fábrica usada sem a chave): também desligado
+      const semChave = createAtendimentoTools({ query: w.query, now: () => AGORA, moveLeadStage: async () => 'moved', sendMessage: async () => { throw new Error('não pode enviar') } })
+      expect(await semChave['crm.message.send']!({ clientAccountId: CLIENTE, idempotencyKey: key, target: 'conv-1', params }, { callId: key })).toMatchObject({ ok: false, error: { code: 'send_disabled' } })
+      // rascunho continua funcionando e nunca envia
+      expect(await write('crm.followup.draft', { target: 'conv-1', params }, `${RUN}:followup:r9:1`)).toMatchObject({ ok: true, data: { sent: false } })
+    } finally {
+      envioReal = true
+    }
+    expect(sends).toHaveLength(0)
+    expect((await rows(`SELECT performed_key, error FROM agent_approvals WHERE approval_id = 'agap_off'`))[0]).toMatchObject({ performed_key: null, error: null })
+    // o dono liga o envio: a MESMA aprovação vale e a mensagem sai uma vez
+    expect(await write('crm.message.send', { target: 'conv-1', params }, key)).toMatchObject({ ok: true, data: { conversationId: 'conv-1' } })
+    expect(sends).toHaveLength(1)
+    sends.length = 0
   })
 
   it('mandar mensagem: aprovada sai pelo caminho de sempre em nome de quem aprovou; repetir não manda de novo', async () => {

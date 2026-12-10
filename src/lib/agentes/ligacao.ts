@@ -4,7 +4,7 @@
 import 'server-only'
 import type { JsonValue, PgQuery } from '@lib/nervo'
 import type { CrmNervo } from '@/lib/nervo/crmNervo'
-import { AGENT_EVENTS } from './contrato'
+import { AGENT_EVENTS, realSendEnabled } from './contrato'
 import { createAtendimentoTools } from './ferramentas'
 import { createAgentWindow, type AgentWindow } from './janela'
 import { createPgAgentStore } from './registro'
@@ -15,6 +15,8 @@ export function ligarEquipeDeIa(nervo: CrmNervo, query: PgQuery, log: Log): Agen
   const tools = createAtendimentoTools({
     query,
     log,
+    // envio real só com AGENTES_ENVIO_REAL=ligado (decisão do dono); lido a cada chamada, sem precisar republicar o código
+    realSendEnabled: () => realSendEnabled(process.env),
     moveLeadStage: async ({ leadId, stageId, actorUserId, note }) => (await import('@/lib/crm/mover-etapa')).moverLeadDeEtapa(leadId, stageId, { authorId: actorUserId, nota: note }),
     sendMessage: async ({ conversationId, text, actorUserId }) => {
       const { prisma } = await import('@/lib/prisma')

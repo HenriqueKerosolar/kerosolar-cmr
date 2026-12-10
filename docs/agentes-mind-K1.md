@@ -32,6 +32,11 @@ dados REAIS deste CRM (antes: dados SIMULADOS e marcados no Mind). Mesmo contrat
   ADMINISTRADOR para a mesma operação, alvo e parâmetros (hash dos parâmetros, sem o `approvalRef` que o Mind acrescenta),
   usada uma vez. Se o Mind mandar `approvalRef`, ele tem de ser o id dessa aprovação. A ação roda em nome de quem aprovou (que
   precisa continuar administrador ativo) e deixa nota na linha do tempo do lead.
+- **Envio real DESLIGADO por padrão (10/12/2026)**: `crm.message.send` só manda mensagem de verdade com a variável de ambiente
+  `AGENTES_ENVIO_REAL=ligado` (valor exato; lida a cada chamada). Sem ela, a ferramenta devolve
+  `{ ok: false, simulated: true, error: { code: "send_disabled", message: "SIMULADO: ..." } }`, nada sai para o cliente e a
+  aprovação NÃO é gasta (se o dono ligar o envio, a mesma aprovação ainda vale). Ligar é decisão do dono, depois de ver as
+  primeiras tarefas. `crm.followup.draft` nunca envia (só rascunho na linha do tempo).
 - **Dinheiro**: KeroSolar é empresa do grupo do dono — `billing: "house"`, sem crédito pré-pago; o custo real é só medido.
 
 ## Migração (aplicar ANTES de publicar o código)

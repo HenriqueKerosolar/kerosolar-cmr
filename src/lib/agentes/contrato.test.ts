@@ -1,7 +1,7 @@
 // Equipe de IA do Mind (K1), parte sem banco: dado pessoal fora do que sai para o Mind, chaves e parâmetros (espelha
 // packages/crm/test/agents.test.ts do Avendo).
 import { describe, expect, it } from 'vitest'
-import { CRM_TOOL_OPERATIONS, paramsHash, reasonCode, runIdOf, scrubText, stageParam, textParam } from './contrato'
+import { CRM_TOOL_OPERATIONS, paramsHash, realSendEnabled, reasonCode, runIdOf, scrubText, stageParam, textParam } from './contrato'
 
 describe('dado pessoal nunca sai para o Mind', () => {
   it('tira telefone, e-mail, CPF e CNPJ e corta no tamanho', () => {
@@ -41,5 +41,14 @@ describe('chaves e parâmetros das chamadas', () => {
   })
   it('as 7 ferramentas do catálogo do Mind (CRM_TOOLS)', () => {
     expect([...CRM_TOOL_OPERATIONS].sort()).toEqual(['crm.conversations.list', 'crm.followup.draft', 'crm.lead.qualify', 'crm.leads.list', 'crm.losses.list', 'crm.message.send', 'crm.supervision.note'])
+  })
+})
+
+describe('envio real (AGENTES_ENVIO_REAL)', () => {
+  it('desligado por padrão; só liga com o valor exato "ligado"', () => {
+    expect(realSendEnabled({})).toBe(false)
+    for (const v of ['', '1', 'true', 'sim', 'LIGADO', 'desligado']) expect(realSendEnabled({ AGENTES_ENVIO_REAL: v }), v).toBe(false)
+    expect(realSendEnabled({ AGENTES_ENVIO_REAL: 'ligado' })).toBe(true)
+    expect(realSendEnabled({ AGENTES_ENVIO_REAL: ' ligado ' })).toBe(true)
   })
 })

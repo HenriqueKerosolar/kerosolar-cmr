@@ -22,6 +22,7 @@ import { normalizarNumero } from '@/lib/crm/numero'
 import {
   KEROSOLAR_CLIENT_ACCOUNT_ID,
   normName,
+  SEND_DISABLED_MESSAGE,
   paramsHash,
   reasonCode,
   reasonParam,
@@ -59,6 +60,11 @@ export interface AtendimentoToolDeps {
    * `id` nulo = nada foi gravado; `failedReason` = o canal recusou (ex.: janela de 24 h).
    */
   sendMessage(input: { conversationId: string; text: string; actorUserId: string }): Promise<{ id: string | null; failedReason: string | null; delivered: boolean }>
+  /**
+   * Envio REAL ligado? (produção: `AGENTES_ENVIO_REAL=ligado`). Ausente = DESLIGADO: `crm.message.send` devolve a recusa
+   * `send_disabled` (simulado), não chama `sendMessage` e não gasta a aprovação.
+   */
+  realSendEnabled?: () => boolean
   log?: (level: 'info' | 'warn' | 'error', message: string, meta?: Record<string, unknown>) => void
 }
 
@@ -391,6 +397,11 @@ export function createAtendimentoTools(deps: AtendimentoToolDeps): Record<string
     const key = writeKey(input, ctx)
     const v = await verify(input, key)
     if (refused(v)) return v
+    // envio real desligado (padrão): recusa clara ANTES de tocar na aprovação, que continua valendo se o dono ligar o envio
+    if (op === 'crm.message.send' && !(deps.realSendEnabled?.() === true)) {
+      log('info', 'Equipe de IA: envio real desligado; mensagem não enviada (simulado)', { op })
+      return { ok: false, error: { code: 'send_disabled', message: SEND_DISABLED_MESSAGE, retryable: false }, simulated: true }
+    }
     const o = input as Record<string, unknown>
     const approval = await claimApproval(v, op, o, key)
     if (!approval) return refuse('approval_required', 'esta ação não foi aprovada na janela do CRM por um administrador (ou já foi usada)')

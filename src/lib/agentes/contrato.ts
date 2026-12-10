@@ -21,12 +21,21 @@ export const EXTERNAL_TOOLS: ReadonlySet<string> = new Set(['crm.lead.qualify', 
 /** Avisos do Mind que este CRM consome. */
 export const AGENT_EVENTS = ['agent.run.updated', 'agent.approval.requested', 'agent.artifact.ready', 'agent.run.finished'] as const
 
+/**
+ * Chave do ENVIO REAL de mensagem pela equipe de IA (`crm.message.send`). Desligada por padrão: só liga com o valor exato
+ * `ligado`. Ligar é decisão explícita do dono (09/12/2026), depois de ver as primeiras tarefas. Desligada, a ferramenta
+ * devolve a recusa `send_disabled` ("simulado") e nada sai para o cliente; a aprovação também não é gasta.
+ */
+export const REAL_SEND_ENV = 'AGENTES_ENVIO_REAL'
+export const realSendEnabled = (env: Record<string, string | undefined>): boolean => env[REAL_SEND_ENV]?.trim() === 'ligado'
+export const SEND_DISABLED_MESSAGE =
+  'SIMULADO: o envio real de mensagens pela equipe de IA está DESLIGADO neste CRM (AGENTES_ENVIO_REAL). Nada foi enviado ao cliente; ligar é decisão do dono.'
 export const NOT_CONNECTED_MESSAGE = 'O CRM ainda não está conectado ao Mind. Conecte em Insta/Face → "Conectar ao Mind".'
 export const RECONNECT_MESSAGE = 'O dono precisa reconectar o CRM no Mind para liberar a equipe de IA (a conexão atual não tem essa permissão).'
 
 // ------------------------------------------------------------------ contrato das ferramentas
 
-export type ToolRefusal = { ok: false; error: { code: string; message: string; retryable: boolean } }
+export type ToolRefusal = { ok: false; error: { code: string; message: string; retryable: boolean }; simulated?: true }
 export type ToolResult = { ok: true; data: Record<string, unknown> } | ToolRefusal
 export const refuse = (code: string, message: string, retryable = false): ToolRefusal => ({ ok: false, error: { code, message: message.slice(0, 300), retryable } })
 export const isRefusal = (v: unknown): v is ToolRefusal => !!v && typeof v === 'object' && (v as ToolRefusal).ok === false
