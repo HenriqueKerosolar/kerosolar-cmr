@@ -85,7 +85,7 @@ export async function processarDmRecebida(input: SocialMessageReceived): Promise
   // Anúncio de origem (clique no anúncio → DM): guardado no mesmo campo do CTWA do WhatsApp (`adReferral.source_id`),
   // para o desfecho do lead (lead.won/lost) levar o `sourceAdId` ao painel do Marketing.
   const anuncio = input.referral?.adId
-    ? { adReferral: { source_id: input.referral.adId, source: input.referral.source ?? null, ref: input.referral.ref ?? null, channel: input.channel, capturedAt: new Date().toISOString() } as object }
+    ? { adReferral: { source_id: input.referral.adId, source: input.referral.source ?? null, ref: input.referral.ref ?? null, ...(input.referral.campaignId ? { campaign_id: input.referral.campaignId } : {}), ...(input.referral.campaignName ? { campaign_name: input.referral.campaignName } : {}), channel: input.channel, capturedAt: new Date().toISOString() } as object }
     : {}
   if (existente) {
     const cf = (existente.customFields as Record<string, unknown> | null) ?? {}

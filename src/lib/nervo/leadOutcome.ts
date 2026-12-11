@@ -10,8 +10,8 @@ import 'server-only'
 import { prisma } from '@/lib/prisma'
 import type { LeadOutcomeInput } from './crmNervo'
 import { montarJornada, type DadosJornada, type Jornada } from './jornada'
-
-const ORIGENS = ['facebook', 'instagram', 'whatsapp'] as const
+import { origemDoLead } from './origem'
+import { scrubText } from '@/lib/agentes/contrato'
 
 /** A jornada só vai quando o Marketing confirmou que aceita o campo (chave NERVO_SEND_JOURNEY=1 no Railway). */
 export function jornadaLigada(): boolean {
@@ -47,19 +47,21 @@ export async function montarDesfecho(leadId: string, fechadoEm: Date | null = nu
   if (!full) return null
   const journey = jornadaLigada() ? await lerJornada(leadId, full, fechadoEm) : null
   // Canal de ORIGEM (quem veio do Instagram e fechou pelo WhatsApp conta para o Instagram); sem origem
-  // conhecida, o canal da conversa mais recente.
-  const origem = full.source && (ORIGENS as readonly string[]).includes(full.source) ? full.source : null
-  const conv = origem ? null : await prisma.conversation.findFirst({ where: { leadId }, orderBy: { lastMessageAt: 'desc' }, select: { channel: true } })
-  const canal = origem ?? conv?.channel ?? null
-  const sourceChannel = canal === 'facebook' || canal === 'instagram' || canal === 'whatsapp' ? canal : null
-  const adId = (full.contact?.adReferral as { source_id?: unknown } | null)?.source_id
+  // conhecida, o canal da conversa mais recente. Anúncio e campanha: origem.ts.
+  const temOrigem = full.source === 'facebook' || full.source === 'instagram' || full.source === 'whatsapp'
+  const conv = temOrigem ? null : await prisma.conversation.findFirst({ where: { leadId }, orderBy: { lastMessageAt: 'desc' }, select: { channel: true } })
+  const o = origemDoLead({ source: full.source, conversationChannel: conv?.channel ?? null, adReferral: full.contact?.adReferral, utmReferral: full.contact?.utmReferral })
   return {
     value: full.value ?? 0,
     input: {
       leadId,
       contactPhone: full.contact?.phone ?? null,
-      sourceChannel,
-      sourceAdId: typeof adId === 'string' && adId.trim() ? adId.trim().slice(0, 128) : null,
+      sourceChannel: o.sourceChannel,
+      sourceAdId: o.sourceAdId,
+      sourceCampaignId: o.sourceCampaignId,
+      sourceCampaignName: o.sourceCampaignName,
+      // motivo da perda (vai só no lead.lost): sem telefone/e-mail/documento, curto
+      lossReason: full.lossReason ? scrubText(full.lossReason, 200) || null : null,
       ...(journey ? { journey: journey as unknown as Record<string, unknown> } : {}),
     },
   }
@@ -178,6 +180,7 @@ export async function publicarNivelSePreciso(leadId: string, stageId: string): P
     const r = await nervo.publishLeadStageReached({
       leadId, funnelLevel: nivel, stageName: stage.name,
       sourceChannel: desfecho.input.sourceChannel ?? null, sourceAdId: desfecho.input.sourceAdId ?? null,
+      sourceCampaignId: desfecho.input.sourceCampaignId ?? null, sourceCampaignName: desfecho.input.sourceCampaignName ?? null,
     })
     if (r === 'queued') await marcar(leadId, MARCA_NIVEL[nivel])
   } catch (e) {

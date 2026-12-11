@@ -42,7 +42,7 @@ export function getCrmNervo(): CrmNervo | undefined {
     const nervo = createCrmNervo({ config: result.config, query, log })
     // 🤖 Equipe de IA do Mind (pedido K1, 29/11/2026): as 7 ferramentas crm.* anunciadas ao Mind + avisos agent.* + a janela.
     //    Registrado ANTES do 1º tick, para o Mind saber das operações desde o anúncio. Tabelas: scripts/migrar-agentes-mind.mjs.
-    globalForNervo.janelaAgentes = ligarEquipeDeIa(nervo, query, log)
+    globalForNervo.janelaAgentes = ligarEquipeDeIa(nervo, query, log, { clientAccountIds: [result.config.mindMarketingClientAccountId] })
     // 📣 Conteúdo criado pelo MARKETING (propaganda / sequência) — campanha.ts. Só da conta pareada; idempotente.
     nervo.on('marketing.content.ready', async (event) => {
       const p = event.payload as { clientAccountId?: string; requestId?: string; ok?: boolean; error?: string; itens?: unknown }

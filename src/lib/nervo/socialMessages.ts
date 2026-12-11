@@ -23,7 +23,7 @@ export const socialMessageReceivedSchema = z.object({
   text: z.string().max(20_000),
   attachments: z.array(z.object({ type: z.string().max(64), url: z.string().url().max(4096) })).max(20).optional(),
   sentAt: z.string().min(1).max(64),
-  referral: z.object({ ref: z.string().max(512).optional(), source: z.string().max(128).optional(), adId: z.string().max(128).optional() }).optional(),
+  referral: z.object({ ref: z.string().max(512).optional(), source: z.string().max(128).optional(), adId: z.string().max(128).optional(), campaignId: z.string().max(128).optional(), campaignName: z.string().max(200).optional() }).optional(),
 })
 export type SocialMessageReceived = z.infer<typeof socialMessageReceivedSchema>
 

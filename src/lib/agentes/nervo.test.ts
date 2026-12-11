@@ -26,7 +26,7 @@ describe('equipe de IA pelo Nervo (Central falso da peça 0.4.3)', () => {
       query: w.query,
       fetch: central.fetch,
     })
-    ligarEquipeDeIa(crm, w.query, () => undefined)
+    ligarEquipeDeIa(crm, w.query, () => undefined, { clientAccountIds: ['9b1f177e-9bcf-44da-93e9-53aa994ab9ae'] })
     const mind = createNervo({ baseUrl: 'https://mind.exemplo.test', key: KEY_MIND, product: { id: 'mind-simulado', version: '1.0.0', environment: 'sandbox' }, installationId: 'mind-simulado', tenant: WORKSPACE, provides: { events: [{ type: 'agent.run.finished' }] }, inbound: { secrets: [SECRET_MIND] }, fetch: central.fetch, breakerThreshold: 0 })
     central.connectInbound('mind-simulado', SECRET_MIND, (r) => mind.receive(r))
     await mind.announce()
@@ -40,6 +40,12 @@ describe('equipe de IA pelo Nervo (Central falso da peça 0.4.3)', () => {
     const ann = central.state.announced.get(INSTALLATION)!
     for (const op of CRM_TOOL_OPERATIONS) expect(ann.operations).toContain(op)
     for (const t of AGENT_EVENTS) expect(ann.consumes.has(t)).toBe(true)
+    expect(ann.operations).toContain('crm.funnel.summary')
+    // resumo do funil: números agregados, aceito para a KeroSolar (id do CRM ou a conta dela no Marketing)
+    const funil = (await mind.calls.invoke('kerosolar-crm', 'crm.funnel.summary', { clientAccountId: '9b1f177e-9bcf-44da-93e9-53aa994ab9ae', params: { from: '2026-11-01', to: '2026-11-29' } }, { callId: 'diag-funil-0001' })) as { ok: boolean; data: { outcomes: { leads: number } } }
+    expect(funil).toMatchObject({ ok: true, data: { outcomes: { leads: 6 } } })
+    expect(JSON.stringify(funil)).not.toMatch(/João|8888|exemplo\.com/)
+    expect(await mind.calls.invoke('kerosolar-crm', 'crm.funnel.summary', { clientAccountId: 'outro-cliente', params: { from: '2026-11-01', to: '2026-11-29' } }, { callId: 'diag-funil-0002' })).toMatchObject({ ok: false, error: { code: 'unknown_client' } })
 
     // pedido feito pela janela do CRM: só esta execução lê
     await registrarPedido(w.query, RUN)

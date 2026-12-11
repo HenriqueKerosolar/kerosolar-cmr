@@ -34,6 +34,7 @@ describe('createCrmNervo', () => {
       clientAccountId: config.mindMarketingClientAccountId,
       leadId: 'lead1',
       valueCents: 123457,
+      valueBrl: 1234.57,
       currency: 'BRL',
       contactPhone: '5511999998888',
     })
@@ -65,6 +66,21 @@ describe('createCrmNervo', () => {
 
     const [, payload] = publish.mock.calls[0]!
     expect(payload).toMatchObject({ sourceChannel: 'instagram', sourceAdId: '120200000000001' })
+  })
+
+  it('campanha de origem vai nos eventos de ganho, perda e etapa; motivo da perda só no lead.lost', async () => {
+    const publish = vi.fn().mockResolvedValue({ id: 'evt10', duplicate: false, queued: true })
+    const nervo = nervoWith(publish)
+    const origem = { sourceAdId: 'AD1', sourceCampaignId: 'CMP1', sourceCampaignName: 'Solar Verão' }
+    await nervo.publishLeadWon({ leadId: 'l10', valueReais: 20000, lossReason: 'não vale aqui', ...origem })
+    await nervo.publishLeadLost({ leadId: 'l11', lossReason: 'Achou caro', ...origem })
+    await nervo.publishLeadStageReached({ leadId: 'l12', funnelLevel: 'top', stageName: 'Chegada', ...origem })
+    const [won, lost, stage] = publish.mock.calls.map((c) => c[1])
+    expect(won).toMatchObject({ valueBrl: 20000, valueCents: 2000000, ...origem })
+    expect(won).not.toHaveProperty('lossReason')
+    expect(lost).toMatchObject({ lossReason: 'Achou caro', ...origem })
+    expect(lost).not.toHaveProperty('valueBrl')
+    expect(stage).toMatchObject({ funnelLevel: 'top', ...origem })
   })
 
   it('falha de rede (ou qualquer erro do Nervo) nunca lança — é melhor esforço', async () => {

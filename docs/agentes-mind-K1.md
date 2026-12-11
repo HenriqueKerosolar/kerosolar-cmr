@@ -39,6 +39,23 @@ dados REAIS deste CRM (antes: dados SIMULADOS e marcados no Mind). Mesmo contrat
   primeiras tarefas. `crm.followup.draft` nunca envia (só rascunho na linha do tempo).
 - **Dinheiro**: KeroSolar é empresa do grupo do dono — `billing: "house"`, sem crédito pré-pago; o custo real é só medido.
 
+## Diagnóstico do funil (10/12/2026)
+
+- **`crm.funnel.summary`** (`src/lib/agentes/funil.ts`), anunciada pelo Nervo junto das outras. Entrada
+  `{ clientAccountId, params: { from, to } }` (AAAA-MM-DD, horário de Brasília, até 400 dias). Só números agregados (nada de
+  nome, telefone, e-mail ou id de lead), por isso não exige execução pedida pela janela: aceita `"kerosolar"` ou a conta da
+  KeroSolar no Marketing (`mindMarketingClientAccountId`). Grupo = leads criados no período (sem simulador). Devolve
+  `period`, `firstContactAt`, `stages[]` (`pipeline`, `name`, `level`/`levelLabel` topo/meio/fim, `order`, `kind`, `entered`,
+  `current`, `stalled` = em aberto sem conversa há 7+ dias), `outcomes` (`leads`, `won`, `lost`, `open`, `wonValueBrl`,
+  `lossReasons[]`) e `bySource[]` (`channel`, `campaignId`, `campaignName`, `adId`, `contacts`, `qualified`, `won`, `lost`,
+  `valueBrl`). `entered` é um piso: etapa atual + etapa de entrada + trocas registradas na linha do tempo.
+- **Eventos**: `lead.won` leva também `valueBrl` (além de `valueCents`); `lead.lost` leva `lossReason` (sem dado pessoal);
+  `lead.won`, `lead.lost` e `lead.stage.reached` levam `sourceCampaignId`/`sourceCampaignName` quando conhecidos.
+- **Campanha**: a Meta NÃO manda a campanha no clique do anúncio (só o anúncio). Vem do `referral.campaignId`/`campaignName`
+  da DM entregue pelo Marketing (campos novos, opcionais) ou dos `utm_id`/`utm_campaign` do site; sem isso, fica de fora e
+  o Marketing resolve pela `sourceAdId`. Lógica em `src/lib/nervo/origem.ts`.
+- Nada de banco novo.
+
 ## Migração (aplicar ANTES de publicar o código)
 
 Só acrescenta (`IF NOT EXISTS`); rodar duas vezes não estraga nada. SQL: `scripts/agentes-mind.sql`.
