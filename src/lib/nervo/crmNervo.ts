@@ -77,6 +77,11 @@ export interface LeadOutcomeInput {
   sourceChannel?: 'facebook' | 'instagram' | 'whatsapp' | null
   /** Anúncio de origem (id do anúncio da Meta). Opcional. */
   sourceAdId?: string | null
+  /** Campanha de origem, quando conhecida (origem.ts: a Meta não manda a campanha no clique). Opcionais. */
+  sourceCampaignId?: string | null
+  sourceCampaignName?: string | null
+  /** Motivo da perda (só no lead.lost; texto do CRM, sem dado pessoal). Opcional. */
+  lossReason?: string | null
   /** Jornada do lead no funil (leadOutcome.ts → montarJornada). Opcional; só vai quando combinado com o Marketing. */
   journey?: Record<string, unknown> | null
 }
@@ -95,6 +100,8 @@ export interface LeadStageReachedInput {
   stageName: string
   sourceChannel?: 'facebook' | 'instagram' | 'whatsapp' | null
   sourceAdId?: string | null
+  sourceCampaignId?: string | null
+  sourceCampaignName?: string | null
 }
 
 export interface CrmNervo {
@@ -187,11 +194,15 @@ export function createCrmNervo(deps: CrmNervoDeps): CrmNervo {
         {
           clientAccountId: config.mindMarketingClientAccountId,
           leadId: input.leadId,
-          ...(valueCents !== undefined ? { valueCents, currency: 'BRL' } : {}),
+          // valueCents (contrato antigo, o Marketing usa) e valueBrl (pedido do Mind, 10/12/2026): o mesmo valor
+          ...(valueCents !== undefined ? { valueCents, valueBrl: valueCents / 100, currency: 'BRL' } : {}),
           occurredAt: new Date().toISOString(),
           ...(input.contactPhone ? { contactPhone: input.contactPhone } : {}),
           ...(input.sourceChannel ? { sourceChannel: input.sourceChannel } : {}),
           ...(input.sourceAdId ? { sourceAdId: input.sourceAdId } : {}),
+          ...(input.sourceCampaignId ? { sourceCampaignId: input.sourceCampaignId } : {}),
+          ...(input.sourceCampaignName ? { sourceCampaignName: input.sourceCampaignName } : {}),
+          ...(type === 'lead.lost' && input.lossReason ? { lossReason: input.lossReason } : {}),
           ...(input.journey ? { journey: input.journey } : {}),
         },
         { correlationId: `${input.leadId}:${type}` },
@@ -247,6 +258,8 @@ export function createCrmNervo(deps: CrmNervoDeps): CrmNervo {
         stageName: input.stageName.trim().slice(0, 80),
         ...(input.sourceChannel ? { sourceChannel: input.sourceChannel } : {}),
         ...(input.sourceAdId ? { sourceAdId: input.sourceAdId } : {}),
+        ...(input.sourceCampaignId ? { sourceCampaignId: input.sourceCampaignId } : {}),
+        ...(input.sourceCampaignName ? { sourceCampaignName: input.sourceCampaignName } : {}),
       }, `${input.leadId}:stage.${input.funnelLevel}`)
     },
     on: (type, handler) => connection.on(type, handler),

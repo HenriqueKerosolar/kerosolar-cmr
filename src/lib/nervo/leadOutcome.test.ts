@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 
 // Banco em memória mínimo: 1 lead, o funil da KeroSolar e a conversa.
-const db = { lead: { id: 'L1', pipelineId: 'P', customFields: {} as Record<string, unknown>, value: 15000, source: 'instagram', contact: { phone: '5521999990000', adReferral: { source_id: 'AD9' } } } }
+const db = { lead: { id: 'L1', pipelineId: 'P', customFields: {} as Record<string, unknown>, value: 15000, source: 'instagram', lossReason: null as string | null, contact: { phone: '5521999990000', adReferral: { source_id: 'AD9', campaign_id: 'CMP1', campaign_name: 'Solar Verão' } as Record<string, unknown>, utmReferral: null } } }
 const prismaMock = {
   lead: {
     findUnique: vi.fn(async () => db.lead),
@@ -74,7 +74,7 @@ describe('publicarDesfechoAoEntrar — "Fechou" é venda ganha (regra do dono 15
   it('chegou em Fechou → lead.qualified e depois lead.won, com canal de origem e anúncio', async () => {
     await publicarDesfechoAoEntrar('L1', fechou().id)
     expect(chamadas).toEqual(['qualified', 'won'])
-    expect(nervo.publishLeadWon).toHaveBeenCalledWith({ leadId: 'L1', contactPhone: '5521999990000', sourceChannel: 'instagram', sourceAdId: 'AD9', valueReais: 15000 })
+    expect(nervo.publishLeadWon).toHaveBeenCalledWith({ leadId: 'L1', contactPhone: '5521999990000', sourceChannel: 'instagram', sourceAdId: 'AD9', sourceCampaignId: 'CMP1', sourceCampaignName: 'Solar Verão', lossReason: null, valueReais: 15000 })
   })
 
   it('saiu e voltou para Fechou → não manda de novo', async () => {
@@ -82,6 +82,20 @@ describe('publicarDesfechoAoEntrar — "Fechou" é venda ganha (regra do dono 15
     await publicarDesfechoAoEntrar('L1', funil.find((x) => x.name === 'Em homologação')!.id)
     await publicarDesfechoAoEntrar('L1', fechou().id)
     expect(chamadas).toEqual(['qualified', 'won'])
+  })
+
+  it('perdido → lead.lost com o motivo da perda (sem telefone) e a campanha', async () => {
+    const perdido = { id: 'sPerdido', name: 'Perdido', sortOrder: 99, isWon: false, isLost: true, funnelLevel: null }
+    funil.push(perdido)
+    db.lead.lossReason = 'Achou caro, ligar no 21 99999-0000'
+    try {
+      await publicarDesfechoAoEntrar('L1', perdido.id)
+    } finally {
+      funil.pop()
+      db.lead.lossReason = null
+    }
+    expect(chamadas).toEqual(['lost'])
+    expect(nervo.publishLeadLost).toHaveBeenCalledWith(expect.objectContaining({ leadId: 'L1', lossReason: 'Achou caro, ligar no [telefone]', sourceAdId: 'AD9', sourceCampaignId: 'CMP1', sourceCampaignName: 'Solar Verão' }))
   })
 
   it('etapa comum antes do financiamento → nada sai', async () => {
@@ -99,7 +113,7 @@ describe('lead.stage.reached — nível do funil (combinado com o Marketing 15/1
       await publicarDesfechoAoEntrar('L1', id(n))
     }
     expect(chamadas).toEqual(['nivel:top', 'nivel:middle', 'nivel:bottom', 'qualified', 'won'])
-    expect(nervo.publishLeadStageReached).toHaveBeenCalledWith({ leadId: 'L1', funnelLevel: 'bottom', stageName: 'Fechou', sourceChannel: 'instagram', sourceAdId: 'AD9' })
+    expect(nervo.publishLeadStageReached).toHaveBeenCalledWith({ leadId: 'L1', funnelLevel: 'bottom', stageName: 'Fechou', sourceChannel: 'instagram', sourceAdId: 'AD9', sourceCampaignId: 'CMP1', sourceCampaignName: 'Solar Verão' })
   })
 
   it('nível pulado não é enviado', async () => {
