@@ -4,6 +4,7 @@ import type { Channel } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { saudacaoAgora, comCumprimento, corrigirCumprimento, horaBrasilia } from './saudacao'
 import { runAgent } from './agent'
+import { lerTelhado } from './belenus/regras'
 import type { ChatMessage } from './ai'
 import { loadAiConfig, extractBillFromImage } from './ai'
 
@@ -1444,6 +1445,19 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
   if (medidorLido && cfMed.medidor !== medidorLido) {
     lead.customFields = { ...cfMed, medidor: medidorLido } as Prisma.JsonObject
   }
+  // 📍 Telhado e cidade ditos no pedido → ficam no lead e mudam a cotação (estrutura e frete).
+  const pedidoInst = await import('./instalacao-pedido')
+  const telhadoDito = isPosSaleStage ? null : pedidoInst.telhadoDoPedido(text)
+  const cidadeDita = isPosSaleStage ? null : pedidoInst.cidadeDoPedido(text)
+  const mudouInstalacao = (!!telhadoDito && lerTelhado(cfMed.telhado ?? cfMed.tipoTelhado ?? cfMed.roofType) !== telhadoDito)
+    || (!!cidadeDita && String(cfMed.city ?? '').toLowerCase() !== cidadeDita.cidade.toLowerCase())
+  if (mudouInstalacao) {
+    lead.customFields = {
+      ...((lead.customFields as Record<string, unknown> | null) ?? {}),
+      ...(telhadoDito ? { telhado: telhadoDito } : {}),
+      ...(cidadeDita ? { city: cidadeDita.cidade, state: cidadeDita.uf } : {}),
+    } as Prisma.JsonObject
+  }
   // Soube AGORA que é monofásico e o orçamento já enviado não tinha o transformador → orçamento atualizado.
   let transformadorNovo = false
   if (!solar && medidorLido === 'monofásico' && !lead.humanOnly) {
@@ -1566,6 +1580,16 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
     lead: (lead.customFields as Record<string, unknown> | null) ?? null,
     stageName: currentStage?.name ?? null,
   })
+  // ⛔ IA fora do ar (18/12/2026: acabou o crédito da OpenAI e um "bom dia" virou "cliente pediu humano", com a IA
+  //    desligada; o pedido de orçamento seguinte ficou sem resposta). Falha técnica NÃO desliga a IA do cliente.
+  if (result.falhaIa) {
+    result.handoff = false
+    result.reply = ''
+    if (!isSimulator) {
+      const { avisarIaForaDoAr } = await import('./ia-fora-do-ar')
+      await avisarIaForaDoAr(result.falhaIa).catch((e) => console.error('[engine] aviso IA fora do ar', e))
+    }
+  }
 
   // 🙋 Pedido para falar com o DONO / RESPONSÁVEL (regra do dono, 2026-11-10): SEMPRE vai para
   //    atendimento humano com prioridade — não depende da IA lembrar de marcar o handoff.
@@ -1893,9 +1917,9 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
   // 24/11/2026: PEDIDO EXPLÍCITO de orçamento = mensagem curta com o consumo em kWh ("Faz 700 kwh", "quero 550 kWh")
   // e sem pedir atendente/reclamar. Vale mesmo se o consumo for o MESMO do orçamento anterior (cliente pediu de novo:
   // "Faz para 550kwh" caiu na trava de consumo igual e saiu "Não entendi bem sua pergunta").
-  const pedidoExplicitoKwh = !!solar && text.trim().length <= 80
-    && /\d[\d.,]*\s*(kwh|kw\s*\/?\s*h)\b/i.test(text)
-    && !/(atendente|humano|pessoa|vendedor|consultor|falar com (algu[eé]m|voc[eê]s)|ligar|liga[çc][aã]o|reclama|problema|defeito|\?)/i.test(text)
+  const pedidoExplicitoKwh = !!solar && pedidoInst.pedidoExplicitoDeKwh(text)
+  // mesmo consumo, mas outro telhado/cidade → é orçamento NOVO, não o PDF antigo
+  const outraInstalacao = pedidoExplicitoKwh && mudouInstalacao
   // ...e a passagem para humano que a IA quis fazer nesse caso é ignorada ("Faz 700 kwh" → "Vou confirmar…").
   if (result.handoff && pedidoExplicitoKwh && !acIntent && !ehAmpliacaoLead) {
     console.log('[engine] handoff da IA ignorado: pedido de orçamento com consumo explícito em kWh')
@@ -1903,10 +1927,25 @@ async function ingestMessageInner(input: IngestInput, pausar?: (ms: number) => P
   }
   // Dono (24/11/2026): pediu de novo o MESMO valor → "já foi enviado com esse valor" + REENVIA o mesmo orçamento
   // (PDF se houver; senão o texto) — não faz cotação nova.
-  const reenviarMesmo = pedidoExplicitoKwh && !mudancaRelevante && !contaNovaLida && !transformadorNovo && !acIntent
+  const reenviarMesmo = pedidoExplicitoKwh && !outraInstalacao && !mudancaRelevante && !contaNovaLida && !transformadorNovo && !acIntent
     && !ehAmpliacaoLead && !result.handoff && !!(cf.solar as { valorSistema?: number } | undefined)?.valorSistema
-  const presentBudget = !!solar && (mudancaRelevante || contaNovaLida || transformadorNovo || outroImovel) && !acIntent
+  const presentBudget = !!solar && (mudancaRelevante || contaNovaLida || transformadorNovo || outroImovel || outraInstalacao) && !acIntent
     && !result.handoff && !ehAmpliacaoLead && !segundoArquivo
+
+  // IA fora do ar e sem orçamento para mandar → uma mensagem curta (no máximo 1 a cada 12 h) e tarefa para o dono;
+  // a IA do cliente continua LIGADA para a próxima mensagem.
+  if (result.falhaIa && !presentBudget && !reenviarMesmo && !segundoArquivo && !acIntent) {
+    await prisma.lead.update({ where: { id: lead.id }, data: { ...leadUpdate, customFields: merged as Prisma.InputJsonValue } })
+    if (isSimulator) return { ...base, reply: 'A IA está fora do ar no momento.', aiHandled: true }
+    const { TEXTO_IA_FORA_DO_AR } = await import('./ia-fora-do-ar')
+    const jaAvisou = await prisma.message.findFirst({ where: { conversationId: conversation.id, direction: 'outbound', content: TEXTO_IA_FORA_DO_AR, createdAt: { gte: new Date(Date.now() - 12 * 3600_000) } }, select: { id: true } })
+    if (!jaAvisou) {
+      const { dispatchOutbound } = await import('./flow')
+      await dispatchOutbound(conversation.id, TEXTO_IA_FORA_DO_AR, undefined, 'ai')
+      await prisma.task.create({ data: { leadId: lead.id, title: '⛔ IA fora do ar — responder este cliente', type: 'message', dueAt: now } })
+    }
+    return { ...base, reply: null, aiHandled: true }
+  }
 
   // Quando a IA detecta pedido de humano, usa a mensagem PADRÃO de transferência
   // EXCEÇÃO: quando a IA já tem uma mensagem específica de contexto (pós-venda, financiamento etc.)

@@ -90,6 +90,8 @@ export type AgentResult = {
   lostReason: string | null
   optOut: boolean
   appointment: { scheduledAt: string; channel: string; notes?: string | null } | null
+  /** A IA não respondeu (sem crédito, fora do ar): NÃO é pedido de atendente, quem chama não pode desligar a IA. */
+  falhaIa?: 'sem_credito' | 'erro'
 }
 
 const FALLBACK: AgentResult = {
@@ -663,7 +665,8 @@ FAQ RÁPIDO:
     raw = await chat(cfg, system, history, 700, true)
   } catch (err) {
     console.error('[crm/agent]', err)
-    return { ...FALLBACK, handoff: true, reply: 'Tive um probleminha. Vou te transferir para um atendente.' }
+    const semCredito = /insufficient_quota|credit_balance|no credits|billing/i.test(String(err))
+    return { ...FALLBACK, handoff: true, reply: 'Tive um probleminha. Vou te transferir para um atendente.', falhaIa: semCredito ? 'sem_credito' : 'erro' }
   }
 
   const parsed = extractJson<Partial<AgentResult>>(raw)
