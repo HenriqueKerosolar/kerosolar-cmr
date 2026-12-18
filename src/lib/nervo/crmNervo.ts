@@ -104,6 +104,8 @@ export interface LeadStageReachedInput {
   sourceCampaignName?: string | null
 }
 
+export interface GerarTextoInput { systemPrompt: string; text: string; timeoutMs: number; maxCostUsd: number; preferredProviderId?: string }
+
 export interface CrmNervo {
   /** Melhor esforço: NUNCA lança. A troca de estágio no banco já aconteceu antes desta chamada. */
   publishLeadWon(input: LeadWonInput): Promise<void>
@@ -122,6 +124,8 @@ export interface CrmNervo {
   handle(operation: string, handler: CallHandler): void
   /** Pedidos ao Mind (equipe de IA: pedir, listar, decidir aprovação, cancelar) pela MESMA conexão (destino `mind`). */
   mind: MindAgentPort
+  /** Texto pela IA do Mind (reserva da OpenAI — crm/ia-reserva.ts). `null` = CRM não conectado. LANÇA se o Mind recusar. */
+  gerarTexto(input: GerarTextoInput): Promise<{ texto: string; provedor?: string; custoUsd?: number } | null>
   /** Ponto de entrada do que o Mind entrega — ligue à rota HTTP de inbound deste CRM. */
   receive(req: InboundRequest): Promise<InboundResponse>
   /**
@@ -245,6 +249,12 @@ export function createCrmNervo(deps: CrmNervoDeps): CrmNervo {
       connection.handle(operation, handler)
     },
     mind,
+    async gerarTexto({ timeoutMs, maxCostUsd, ...corpo }) {
+      const n = connection.nervo ? await connection.nervo() : undefined
+      if (!n) return null
+      const r = await n.ai.execute('text_generation', { ...corpo, timeoutMs }, { timeoutMs, maxCostUsd })
+      return { texto: (r.text ?? '').trim(), provedor: r.providerId, custoUsd: r.costUsd }
+    },
     publishLeadWon: async (input) => { await publish('lead.won', input, Math.round(input.valueReais * 100)) },
     publishLeadLost: async (input) => { await publish('lead.lost', input, undefined) },
     publishLeadQualified: (input) => publish('lead.qualified', input, undefined),

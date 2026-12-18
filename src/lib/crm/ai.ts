@@ -41,6 +41,24 @@ export async function chat(
   maxTokens = 1024,
   json = false,   // true → força a resposta a ser um objeto JSON
 ): Promise<string> {
+  try {
+    return await chatDireto(cfg, system, messages, maxTokens, json)
+  } catch (erro) {
+    // 🛟 Sem crédito / fora do ar → mesma pergunta na IA do Mind (ia-reserva.ts). Não deu também → erro original.
+    const { chatReserva } = await import('./ia-reserva')
+    const r = await chatReserva(system, messages, json)
+    if (r === null) throw erro
+    console.error('[ai] provedor principal falhou, usei a reserva:', String(erro).slice(0, 200))
+    void import('./ia-fora-do-ar').then((m) => m.avisarIaForaDoAr(ehSemCredito(erro) ? 'sem_credito' : 'erro', true)).catch(() => {})
+    return r
+  }
+}
+
+export function ehSemCredito(erro: unknown): boolean {
+  return /insufficient_quota|credit_balance|no credits|billing/i.test(String(erro))
+}
+
+async function chatDireto(cfg: AiConfig, system: string, messages: ChatMessage[], maxTokens: number, json: boolean): Promise<string> {
   if (cfg.provider === 'anthropic') {
     const apiMsgs = messages.map((m) => {
       if (m.role === 'user' && (m.imageBase64 || m.pdfBase64)) {
